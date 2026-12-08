@@ -33,6 +33,23 @@ export interface ProductListResponse {
   spec_options: Record<string, (string | number)[]>;
 }
 
+export interface FacetBucket {
+  value: string | number;
+  label: string;
+  count: number;
+}
+
+export interface ProductFacets {
+  brand: FacetBucket[];
+  socket: FacetBucket[];
+  ram_type: FacetBucket[];
+  capacity_gb: FacetBucket[];
+}
+
+export interface CatalogListResponse extends ProductListResponse {
+  facets: ProductFacets;
+}
+
 export interface User {
   id: string;
   username: string;

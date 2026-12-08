@@ -1,0 +1,141 @@
+{
+  "products": [
+    {"sku":"TV2-M01","name":"Orbit Atlas Board","category":{"id":"LSP02","name":"Mainboard"},"brand":{"id":"CT01","name":"Aster"},"price":1000000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"socket":"AM5","ram_type":"DDR5"}},
+    {"sku":"TV2-M02","name":"Orbit Boreal Board","category":{"id":"LSP02","name":"Mainboard"},"brand":{"id":"CT01","name":"Aster"},"price":1500000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"socket":"LGA 1700","ram_type":"DDR4"}},
+    {"sku":"TV2-M03","name":"Orbit Cirrus Board","category":{"id":"LSP02","name":"Mainboard"},"brand":{"id":"CT02","name":"Beryl"},"price":1500000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"socket":"AM5","ram_type":"DDR5"}},
+    {"sku":"TV2-M04","name":"Nova Delta Board","category":{"id":"LSP02","name":"Mainboard"},"brand":{"id":"CT02","name":"Beryl"},"price":1600000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"socket":"AM4","ram_type":"DDR4"}},
+    {"sku":"TV2-M05","name":"Orbit Ember Board","category":{"id":"LSP02","name":"Mainboard"},"brand":{"id":"CT03","name":"Cobalt"},"price":2500000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"socket":"LGA 1700","ram_type":"DDR5"}},
+    {"sku":"TV2-M06","name":"Orbit Fjord Board","category":{"id":"LSP02","name":"Mainboard"},"brand":{"id":"CT03","name":"Cobalt"},"price":1700000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"socket":"AM5"}},
+    {"sku":"TV2-R01","name":"Orbit Gale Memory","category":{"id":"LSP03","name":"RAM"},"brand":{"id":"CT01","name":"Aster"},"price":1500000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"ram_type":"DDR4","capacity_gb":16}},
+    {"sku":"TV2-R02","name":"Orbit Halo Memory","category":{"id":"LSP03","name":"RAM"},"brand":{"id":"CT02","name":"Beryl"},"price":1800000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"ram_type":"DDR5","capacity_gb":32}},
+    {"sku":"TV2-R03","name":"Nova Iris Memory","category":{"id":"LSP03","name":"RAM"},"brand":{"id":"CT03","name":"Cobalt"},"price":2200000,"stock":10,"min_stock_alert":5,"images":[],"description":"","specs":{"ram_type":"DDR5","capacity_gb":16}}
+  ],
+  "cases": [
+    {
+      "id": "single",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01",
+      "expected": {
+        "items": ["TV2-M01","TV2-M02"],
+        "total": 2,
+        "facets": {"brand":{"CT01":2,"CT02":2,"CT03":2},"socket":{"AM5":1,"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "or",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT02",
+      "expected": {
+        "items": ["TV2-M01","TV2-M02","TV2-M03","TV2-M04"],
+        "total": 4,
+        "facets": {"brand":{"CT01":2,"CT02":2,"CT03":2},"socket":{"AM4":1,"AM5":2,"LGA 1700":1},"ram_type":{"DDR4":2,"DDR5":2},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "and_selected_zero",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT02&socket=AM5&ram_type=DDR4&ram_type=DDR5",
+      "expected": {
+        "items": ["TV2-M01","TV2-M03"],
+        "total": 2,
+        "facets": {"brand":{"CT01":1,"CT02":1},"socket":{"AM4":1,"AM5":2,"LGA 1700":1},"ram_type":{"DDR4":0,"DDR5":2},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "no_items",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT03&socket=AM5&ram_type=DDR4",
+      "expected": {
+        "items": [],
+        "total": 0,
+        "facets": {"brand":{"CT01":0,"CT03":0},"socket":{"AM5":0,"LGA 1700":1},"ram_type":{"DDR4":0,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "no_common_matches",
+      "query": "category_id=LSP02&sort=price_asc&q=quasar",
+      "expected": {
+        "items": [],
+        "total": 0,
+        "facets": {"brand":{},"socket":{},"ram_type":{},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "text_price_page_one",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT02&q=Orbit&min_price=1500000&max_price=1700000&limit=1",
+      "expected": {
+        "items": ["TV2-M02"],
+        "total": 2,
+        "facets": {"brand":{"CT01":1,"CT02":1,"CT03":1},"socket":{"AM5":1,"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "text_price_page_two",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT02&q=Orbit&min_price=1500000&max_price=1700000&limit=1&skip=1",
+      "expected": {
+        "items": ["TV2-M03"],
+        "total": 2,
+        "facets": {"brand":{"CT01":1,"CT02":1,"CT03":1},"socket":{"AM5":1,"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "text_price_past_end",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT02&q=Orbit&min_price=1500000&max_price=1700000&limit=1&skip=2",
+      "expected": {
+        "items": [],
+        "total": 2,
+        "facets": {"brand":{"CT01":1,"CT02":1,"CT03":1},"socket":{"AM5":1,"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "page_reset_after_filter_change",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT02&q=Orbit&min_price=1500000&max_price=1700000&limit=1&ram_type=DDR4&skip=0",
+      "expected": {
+        "items": ["TV2-M02"],
+        "total": 1,
+        "facets": {"brand":{"CT01":1,"CT02":0},"socket":{"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "capacity_exact_with_minimum",
+      "query": "category_id=LSP03&sort=price_asc&ram_type=DDR5&capacity_gb=16&capacity_gb=32&capacity_min=17",
+      "expected": {
+        "items": ["TV2-R02"],
+        "total": 1,
+        "facets": {"brand":{"CT02":1},"socket":{},"ram_type":{"DDR5":1},"capacity_gb":{"16":0,"32":1}}
+      }
+    },
+    {
+      "id": "legacy_spec_alias",
+      "query": "category_id=LSP02&sort=price_asc&spec.socket=%22LGA%201700%22&spec.ram_type=DDR4",
+      "expected": {
+        "items": ["TV2-M02"],
+        "total": 1,
+        "facets": {"brand":{"CT01":1},"socket":{"AM4":1,"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    },
+    {
+      "id": "legacy_capacity_exact",
+      "query": "category_id=LSP03&sort=price_asc&spec.capacity_gb=16",
+      "expected": {
+        "items": ["TV2-R01","TV2-R03"],
+        "total": 2,
+        "facets": {"brand":{"CT01":1,"CT03":1},"socket":{},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{"16":2,"32":1}}
+      }
+    },
+    {
+      "id": "legacy_capacity_minimum_overrides_exact",
+      "query": "category_id=LSP03&sort=price_asc&spec.capacity_gb=16&capacity_min=17",
+      "expected": {
+        "items": ["TV2-R02"],
+        "total": 1,
+        "facets": {"brand":{"CT02":1},"socket":{},"ram_type":{"DDR5":1},"capacity_gb":{"32":1}}
+      }
+    },
+    {
+      "id": "duplicate_selection",
+      "query": "category_id=LSP02&sort=price_asc&brand_id=CT01&brand_id=CT01",
+      "expected": {
+        "items": ["TV2-M01","TV2-M02"],
+        "total": 2,
+        "facets": {"brand":{"CT01":2,"CT02":2,"CT03":2},"socket":{"AM5":1,"LGA 1700":1},"ram_type":{"DDR4":1,"DDR5":1},"capacity_gb":{}}
+      }
+    }
+  ]
+}

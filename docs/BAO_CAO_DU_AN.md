@@ -49,19 +49,55 @@ Quản trị chỉ chuyển Chờ xác nhận sang Đang giao hoặc Đã hủy;
 
 ## Index và phép đo executionStats
 
-Text index trên name, brand.name, description và sku hỗ trợ tìm kiếm văn bản; wildcard specs.$** hỗ trợ specs đa hình. Unique SKU, username và email bảo vệ danh tính. Các index orders hỗ trợ lịch sử và chống trùng request.
+### Index theo truy vấn
 
-Chạy từ thư mục backend:
+- **Wildcard `specs.$**`** hỗ trợ lọc trên các trường thông số thay đổi theo loại linh kiện. Ví dụ, truy vấn `specs.socket = AM5` có thể dùng wildcard để tìm đúng socket. Khi truy vấn còn sắp xếp theo `sku`, wildcard không cấp thứ tự đó. Trong phép đo, planner vẫn chọn index SKU và tránh bước sort, còn ép wildcard giảm lượt đọc document nhưng cần stage `SORT`. [MongoDB về giới hạn của wildcard index](https://www.mongodb.com/docs/v8.0/core/indexes/index-types/index-wildcard/reference/restrictions/)
+- **Compound `{ "category.id": 1, price: 1, sku: 1 }`** là ứng viên cho truy vấn cố định theo danh mục, khoảng giá rồi sắp xếp `price, sku`. `category.id` là điều kiện bằng, `price` vừa giới hạn khoảng vừa đứng đầu thứ tự sắp xếp, `sku` phân định khi trùng giá. Phép đo chỉ trả `sku` và bỏ `_id`, nên index chứa đủ dữ liệu cho truy vấn. API trả sản phẩm đầy đủ vẫn có thể phải đọc document. [MongoDB về thứ tự khóa compound](https://www.mongodb.com/docs/v8.0/tutorial/equality-sort-range-guideline/) · [Cách đọc truy vấn được index bao phủ](https://www.mongodb.com/docs/v8.0/reference/explain-results/)
+- **Facets nhiều nhóm và text search.** Pipeline chỉ đưa điều kiện chung như danh mục, giá và text lên trước `$facet`. Nhánh đếm từng nhóm bỏ lựa chọn của chính nhóm đó nên không thể đẩy toàn bộ lựa chọn lên `$match` đầu pipeline. Với `$text`, MongoDB chọn text index trên tên, tên hãng, mô tả và SKU. Cấu hình ép index bị bỏ qua ở ca text vì `$text` không hỗ trợ `hint()`. [Hợp đồng facets](API_FACETS.md) · [MongoDB về `$text`](https://www.mongodb.com/docs/v8.0/reference/operator/query/text/)
+
+### Kết quả đo trước và sau
+
+Kết quả lưu ngày 14/12/2026, chạy trên MongoDB 8.0.38 standalone cục bộ với 100.000 sản phẩm và 100.000 đơn tổng hợp. Seed lần lượt là `20261214` và `20261215`. Mỗi cấu hình có 3 lượt làm nóng và 20 lượt đo. Mỗi nhóm giữ nguyên query và dữ liệu rồi thêm một index ứng viên. Tool đối chiếu ID theo thứ tự, tổng kết quả và từng bucket facets. Bảng dưới dùng trung vị của 20 lượt. [Báo cáo HTML](index-benchmark.html) · [Pipeline, winningPlan và số liệu gốc](index-benchmark.json)
+
+| Query và cấu hình so sánh | Index trước → sau | `nReturned` | Document đọc trước → sau | Khóa đọc trước → sau | Explain ms trước → sau | Wall ms trước → sau |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Socket AM5, planner tự chọn | `idx_unique_sku` → `idx_unique_sku` | 3.304 | 100.000 → 100.000 | 100.000 → 100.000 | 245 → 265 | 236,120 → 251,029 |
+| Socket AM5, ép wildcard ở pha sau | `idx_unique_sku` → `idx_wildcard_specs` | 3.304 | 100.000 → 3.304 | 100.000 → 3.304 | 245 → 11 | 236,120 → 14,889 |
+| Danh mục + khoảng giá + sắp xếp | `idx_category_price` → `idx_bench_category_price_sku` | 24 | 3.179 → 0 | 3.179 → 48 | 10 → 0 | 10,534 → 0,839 |
+| Facets nhiều nhóm, ép ứng viên ở pha sau | `idx_category_price` → `idx_bench_category_price_sku` | 3.179 | 3.179 → 3.179 | 3.179 → 3.179 | 31 → 30 | 31,712 → 31,377 |
+| Facets với `$text`, planner tự chọn | `idx_text_name_brand_desc` → `idx_text_name_brand_desc` | 577 | 40.232 → 40.232 | 20.116 → 20.116 | 89 → 87 | 88,303 → 89,900 |
+| Lịch sử đơn theo user + ngày, bộ đo tổng hợp | `idx_user_orders` → `idx_bench_user_date_code` | 24 | 845 → 0 | 845 → 48 | 5 → 0 | 3,288 → 0,655 |
+
+Ca danh mục chạy với `category.id = LSP02`, giá từ 1.750.000 đến 4.500.000 đồng, `sort({price: 1, sku: 1})`, `skip(24)`, `limit(24)`. Trước khi thêm ứng viên, plan dùng `IXSCAN`, `FETCH` và `SORT`. Sau khi thêm, plan dùng `IXSCAN` và `PROJECTION_COVERED`, đọc 48 khóa để bỏ 24 và trả đúng 24 SKU. Hai ca facets vẫn phải lấy document cho pipeline. `nReturned` của chúng là số dòng cursor đưa vào pipeline. Kết quả API tương ứng là `total` 192 với 24 item trên trang, và `total` 38 với 14 item trên trang khi có text. [Chi tiết từng ca](index-benchmark.json)
+
+**Kết luận.** Compound là ứng viên đáng thử cho truy vấn danh mục và giá có cùng projection và sort. Wildcard hữu ích cho truy vấn specs linh hoạt, nhưng cần đọc `winningPlan` trước khi kết luận planner sẽ chọn nó. Phép đo chưa cho thấy giảm số document phải đọc với facets. `executionTimeMillis = 0` phản ánh độ phân giải hiển thị. Kết quả không đo cache lạnh, HTTP, Atlas hay toàn bộ tải thực tế. Ca lịch sử đơn dùng BSON Date tổng hợp và chỉ đo nhánh `user_id`. Cần đo lại sau TV1-05 với query thực và nhánh đơn cũ theo email. [Phương pháp và giới hạn đo](index-benchmark.html)
+
+### Chi phí ghi và dung lượng
+
+Mỗi index thêm lưu cấu trúc riêng trên đĩa. Khi chèn, xóa hoặc cập nhật trường đã đánh index, MongoDB còn phải duy trì các khóa tương ứng. Wildcard có phạm vi rộng trong `specs`, nên số khóa có thể tăng theo số trường thông số. Compound giới hạn vào các trường chỉ định, nhưng vẫn có chi phí duy trì. Lần đo này chỉ đo đọc. Trước khi chọn index triển khai, so sánh `indexSizes` và độ trễ p50/p95 của cùng một tập ghi trên hai cấu hình trong database thử nghiệm. [MongoDB về chi phí index](https://www.mongodb.com/docs/v8.0/faq/indexes/) · [MongoDB về hiệu năng ghi](https://www.mongodb.com/docs/manual/core/write-performance/)
+
+### Tái lập kết quả
+
+Mở PowerShell thứ nhất và chạy một MongoDB standalone riêng trên loopback. Chọn cổng trống khác `27017`. Thư mục dưới đây là thư mục dữ liệu riêng cho benchmark.
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\benchmark_indexes.py
+$benchData = Join-Path ([IO.Path]::GetTempPath()) ('pcbuilder-bench-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $benchData | Out-Null
+mongod --dbpath $benchData --bind_ip 127.0.0.1 --port 27028
 ```
 
-Công cụ tạo database tạm week3_benchmark_ với 10.000 sản phẩm tổng hợp, 100 sản phẩm socket AM5. Đo truy vấn giống nhau trước khi tạo wildcard index và sau khi tạo index với hint xác định. Không drop index hay sửa dữ liệu database ứng dụng. Database tạm được xóa khi hoàn tất; database user cần quyền tạo/xóa database thử nghiệm.
+Trong PowerShell thứ hai, từ thư mục `backend`, trỏ biến riêng về đúng cổng vừa mở. Có thể giảm tạm số bản ghi để smoke test, nhưng giữ cấu hình 100.000/100.000 khi đối chiếu bảng.
 
-Kết quả lưu docs/index-benchmark.json, bao gồm winningPlan và executionStats đầy đủ. Đối chiếu nReturned bằng nhau, totalDocsExamined, totalKeysExamined và executionTimeMillis. Thời gian nhỏ có thể bằng 0 ms và chịu ảnh hưởng cache, nên không kết luận tốc độ từ một lần chạy. Đây là phép đo dữ liệu tổng hợp; không đại diện toàn bộ tải production.
+```powershell
+$env:BENCHMARK_MONGODB_URI = 'mongodb://127.0.0.1:27028'
+try {
+    .\.venv\Scripts\python.exe scripts\benchmark_indexes.py --products 100000 --orders 100000 --output-dir ..\docs
+} finally {
+    Remove-Item Env:BENCHMARK_MONGODB_URI
+}
+```
 
-Khi có kết quả, mở hai nhánh before/after trong JSON bằng VS Code hoặc Compass và chụp winningPlan/executionStats để đưa vào bản nộp. Chưa có kết quả chạy thì không ghi số liệu hay hình ảnh giả định vào báo cáo.
+Script tạo và dọn database `tv205_benchmark_*` trên instance thử nghiệm. Lệnh ghi lại [JSON](index-benchmark.json) và [HTML](index-benchmark.html) ở thư mục đầu ra. Dùng thư mục đầu ra khác nếu cần giữ nguyên bộ số liệu đã lưu cùng repo.
 
 ## Bảo mật và giao diện
 

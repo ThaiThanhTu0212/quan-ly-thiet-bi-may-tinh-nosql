@@ -86,11 +86,16 @@ class AccountTests(unittest.TestCase):
 
 class CancellationTests(unittest.TestCase):
     def database(self,doc):
-        class Session:
-            async def __aenter__(self): return self
-            async def __aexit__(self,*args): pass
-            async def with_transaction(self,callback): return await callback(self)
-        return SimpleNamespace(client=SimpleNamespace(start_session=AsyncMock(return_value=Session())),orders=SimpleNamespace(find_one=AsyncMock(return_value=doc),update_one=AsyncMock(return_value=SimpleNamespace(modified_count=1))),products=SimpleNamespace(update_one=AsyncMock()))
+        from tests.inventory_memory import MemoryDatabase
+        db=MemoryDatabase()
+        if doc is not None:
+            doc.update(order_code='CODE',user_id=self.user.id)
+            db.data['orders']=[doc]
+        db.data['products']=[{'_id':ObjectId(),'sku':'A','stock':0,'inventory_ledger_version':1}]
+        db.orders.find_one=AsyncMock(side_effect=db.orders.find_one)
+        db.orders.update_one=AsyncMock(side_effect=db.orders.update_one)
+        db.products.update_one=AsyncMock(side_effect=db.products.update_one)
+        return db
     def setUp(self): self.user=UserResponse(id=str(ObjectId()),username='buyer',email='buyer@example.com')
     def test_cancel_scopes_owner_and_restocks_once(self):
         doc={'_id':ObjectId(),'status':'Chờ xác nhận','items':[{'sku':'A','quantity':2}]};db=self.database(doc)

@@ -344,3 +344,23 @@ npm run build
 Các test transaction thật trong CustomerMongoTests chỉ chạy khi TEST_MONGODB_URI được đặt. Chúng kiểm tra hai yêu cầu hủy đồng thời, hủy đua với chuyển giao hàng, và địa chỉ giới hạn theo chủ tài khoản. Dữ liệu test nằm trong database riêng và được xóa khi hoàn tất.
 
 Demo: sửa hồ sơ → lưu hai địa chỉ và chọn mặc định → đặt hàng bằng địa chỉ đã lưu → hủy đơn chờ, đối chiếu kho → chọn hai CPU để so sánh → bật chỉ hiện khác nhau → thử chọn RAM vào danh sách CPU để kiểm tra giới hạn.
+
+
+## Nâng cấp TV1: kho có lịch sử và BSON Date
+
+- `/admin/inventory`: tìm linh kiện/tồn, nhập hàng hoặc điều chỉnh có lý do, lọc lịch sử theo SKU/loại/thời gian, phân trang. Mã yêu cầu đang gửi được giữ trong sessionStorage theo user để retry sau mất phản hồi; không tự sinh mã mới khi retry.
+- Tạo sản phẩm có tồn > 0 ghi opening trong transaction; body hỗ trợ request_id để retry cùng thao tác. Sửa sản phẩm chỉ xem stock và dẫn sang quản lý kho. API PUT không ghi stock; cố đổi stock trả 409.
+- Đặt hàng ghi sale cùng trừ kho, snapshot đơn và cập nhật giỏ. Hủy bởi khách/admin ghi cancellation cùng hoàn kho và trạng thái. SKU đã có đơn hoặc lịch sử kho không được xóa cứng.
+- Đơn mới lưu ngày BSON Date UTC với schema_version=2; response JSON vẫn là ISO. Biểu đồ tháng yêu cầu ngày của đơn đã giao được chuyển đổi; nếu còn dữ liệu cũ sẽ báo rõ yêu cầu migration thay vì bỏ sót doanh thu.
+
+Cập nhật schema/index trước khi dùng phiên bản này (trong backend):
+
+```powershell
+.\.venv\Scripts\python.exe database\schema_validation.py
+.\.venv\Scripts\python.exe scripts\migrate_order_dates.py
+.\.venv\Scripts\python.exe scripts\baseline_inventory.py
+```
+
+Hai script cuối mặc định chỉ kiểm tra. Chỉ dùng --apply sau khi thử trên bản sao, sao lưu và tạm dừng nguồn ghi. Không chạy lại seed để thay cho migration dữ liệu cũ. Xem quy trình đầy đủ, backup/restore và trạng thái nghiệm thu tại [Bàn giao TV1-03 đến TV1-07](docs/TV1_03_07_BAN_GIAO.md).
+
+Kiểm tra frontend: `npm run test:inventory`, `npm run test:comparison`, `npm run build`. Kiểm tra backend: `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. Test Mongo thật chỉ chạy khi đặt TEST_MONGODB_URI và luôn dùng database test riêng. Chưa áp migration/baseline lên Atlas chính từ môi trường agent.

@@ -100,13 +100,18 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
 class MongoDBFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.client = AsyncIOMotorClient(os.environ["TEST_MONGODB_URI"], serverSelectionTimeoutMS=3000)
+        self.addCleanup(self.client.close)
         hello = await self.client.admin.command("hello")
         if not hello.get("setName") and hello.get("msg") != "isdbgrid":
             self.client.close()
             self.skipTest("A replica set or mongos is required")
         self.db_name = "week2_test_" + str(ObjectId())
         self.db = self.client[self.db_name]
+        self.addAsyncCleanup(self.client.drop_database, self.db_name)
         await self.db.orders.create_index([("user_id", 1), ("request_id", 1)], unique=True)
+        from database.inventory_schema import INVENTORY_MOVEMENT_SCHEMA, create_inventory_indexes
+        await self.db.create_collection('inventory_movements', validator=INVENTORY_MOVEMENT_SCHEMA)
+        await asyncio.to_thread(create_inventory_indexes,self.db.delegate)
         fixtures = copy.deepcopy(FIXTURES)
         await self.db.products.insert_many(fixtures["products"])
         await self.db.locations.insert_many(fixtures["locations"])
@@ -125,10 +130,7 @@ class MongoDBFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         if hasattr(self, "router_patch"):
             self.router_patch.stop()
-        if hasattr(self, "db_name"):
-            assert self.db_name.startswith("week2_test_")
-            await self.client.drop_database(self.db_name)
-        self.client.close()
+        # Registered cleanups also run when setup fails after creating the test database.
 
     def payload(self, key="checkout-request-1", **changes):
         return OrderCreateRequest(request_id=key, shipping_address=self.address,

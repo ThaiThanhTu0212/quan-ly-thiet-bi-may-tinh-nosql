@@ -10,11 +10,11 @@ DELIVERED = {'status': 'Đã giao'}
 
 def monthly_pipeline(year):
     return [
-        {'$match': DELIVERED},
-        {'$set': {'order_date': {'$convert': {'input': '$dates.created_at', 'to': 'date', 'onError': None, 'onNull': None}}}},
-        {'$match': {'order_date': {'$gte': datetime(year, 1, 1, tzinfo=timezone(timedelta(hours=7))), '$lt': datetime(year + 1, 1, 1, tzinfo=timezone(timedelta(hours=7)))}}},
+        {'$match': {**DELIVERED, 'dates.created_at': {
+            '$gte': datetime(year, 1, 1, tzinfo=timezone(timedelta(hours=7))),
+            '$lt': datetime(year + 1, 1, 1, tzinfo=timezone(timedelta(hours=7)))}}},
         {'$unwind': '$items'},
-        {'$group': {'_id': {'$month': {'date': '$order_date', 'timezone': 'Asia/Ho_Chi_Minh'}}, 'revenue': {'$sum': {'$multiply': ['$items.quantity', '$items.unit_price']}}}},
+        {'$group': {'_id': {'$month': {'date': '$dates.created_at', 'timezone': 'Asia/Ho_Chi_Minh'}}, 'revenue': {'$sum': {'$multiply': ['$items.quantity', '$items.unit_price']}}}},
         {'$sort': {'_id': 1}},
     ]
 
@@ -43,7 +43,11 @@ async def get_analytics_overview():
 
 @router.get('/monthly-revenue')
 async def monthly_revenue(year: int = Query(datetime.now().year, ge=2000, le=2100)):
-    rows = await get_database().orders.aggregate(monthly_pipeline(year)).to_list(12)
+    db = get_database()
+    from fastapi import HTTPException
+    if await db.orders.find_one({**DELIVERED, 'dates.created_at': {'$not': {'$type': 'date'}}}, {'_id': 1}):
+        raise HTTPException(409, 'Cần chuyển đổi ngày đơn hàng trước khi xem biểu đồ tháng. Chạy scripts/migrate_order_dates.py --help.')
+    rows = await db.orders.aggregate(monthly_pipeline(year)).to_list(12)
     by_month = {r['_id']: r['revenue'] for r in rows}
     return [{'month': f'{year}-{m:02}', 'revenue': by_month.get(m, 0)} for m in range(1, 13)]
 

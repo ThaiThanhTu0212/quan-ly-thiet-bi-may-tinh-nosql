@@ -147,3 +147,26 @@ Ba lệnh trên là checklist cho lần review TV1. Chạy thêm test hoặc l�
 ## Bàn giao Git
 
 Tạo Pull Request vào dev, nhờ thành viên còn lại review/approve, chạy kiểm thử Atlas và lưu bằng chứng. Chỉ merge dev vào main sau khi đạt nghiệm thu. Không tự động merge trong lúc sửa code.
+
+
+## Ma trận bổ sung TV1-03 đến TV1-07
+
+| Mã | Thao tác | Kết quả cần đối chiếu | Bằng chứng |
+|---|---|---|---|
+| K01 | Tạo SKU tồn 10, gửi lại cùng request | 1 product, 1 opening +10 | Logic test + Mongo test tùy chọn |
+| K02 | Khách mua 2 rồi gửi lại checkout | Tồn 8, 1 sale -2, snapshot đúng | Domain/ASGI + Mongo test tùy chọn |
+| K03 | Khách/admin hủy và retry | Tồn 10, 1 cancellation +2 | Logic + Mongo test hủy đồng thời |
+| K04 | Sửa metadata khi có mua đồng thời | Tên/giá sửa được; stock không bị ghi đè | Logic + Mongo race test |
+| K05 | PUT stock khác tồn hiện tại | 409, không đổi kho | Logic test; thử Swagger |
+| K06 | Lỗi ghi ledger/order sau khi đã trừ kho | Rollback stock/cart/order/ledger | Test double đạt; phải chạy Mongo thật |
+| K07 | Xóa SKU có đơn chờ hoặc ledger | 409; SKU chưa dùng/tồn đầu kỳ 0 xóa được | Logic/Mongo test |
+| K08 | Nhập thêm/điều chỉnh giảm vượt tồn | Delta đúng; vượt tồn trả 409 | Service/API tests |
+| K09 | Tải lại trang khi yêu cầu mất phản hồi | Giữ request_id/payload; retry không tạo dòng mới | Script payload + kiểm thử trình duyệt thật |
+| K10 | Lọc SKU/type/from/to/limit/skip | Đếm đúng; khoảng [from,to); UTC/giờ Việt Nam đúng | Route/ASGI; thử UI |
+| K11 | Migration mặc định/dữ liệu sai | Dry-run không ghi, báo thiếu/sai timezone | Unit script tests |
+| K12 | Apply ngày có backup/CAS | Có JSONL; không ghi đè conflict; fingerprint nghiệp vụ giữ nguyên | Unit script + chạy bản sao Mongo |
+| K13 | Restore khi nghiệp vụ đã thay đổi | Báo conflict, không ghi đè dữ liệu mới | Unit restore tests |
+| K14 | Ranh giới 00:00 Việt Nam đầu tháng/năm | Nhóm tháng đúng; pipeline lọc BSON Date trước unwind | Unit pipeline + thử dữ liệu Mongo |
+| K15 | Customer/chưa login/Origin sai vào API kho | 403/401/403 | ASGI tests |
+
+Lệnh chi tiết và checklist nghiệm thu môi trường thật nằm trong [bàn giao TV1](TV1_03_07_BAN_GIAO.md). Frontend type/build và unit/ASGI có thể xác nhận độc lập; các dòng yêu cầu Mongo thật và ảnh UI chỉ được đánh đạt sau khi có bằng chứng chạy tương ứng. Review facets của TV2 chưa thực hiện vì phần nâng cấp đó chưa có trong source hiện tại.

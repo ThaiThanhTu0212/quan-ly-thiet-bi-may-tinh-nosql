@@ -1,0 +1,118 @@
+{
+  "recorded_at": "2026-12-15T06:55:05.021738+00:00",
+  "tests_run": 102,
+  "passed": 78,
+  "failures": [],
+  "errors": [],
+  "skipped": [
+    {
+      "test": "test_customer_features.CustomerMongoTests.test_addresses_are_embedded_and_owner_scoped",
+      "reason": "TEST_MONGODB_URI is required for real transaction tests"
+    },
+    {
+      "test": "test_customer_features.CustomerMongoTests.test_cancel_racing_shipping_has_consistent_stock",
+      "reason": "TEST_MONGODB_URI is required for real transaction tests"
+    },
+    {
+      "test": "test_customer_features.CustomerMongoTests.test_two_cancellations_restore_stock_once",
+      "reason": "TEST_MONGODB_URI is required for real transaction tests"
+    },
+    {
+      "test": "test_inventory.InventoryMongoFlowTests.test_creation_opening_and_delete_pending_guard",
+      "reason": "TEST_MONGODB_URI required for real ledger/order transactions"
+    },
+    {
+      "test": "test_inventory.InventoryMongoFlowTests.test_delete_racing_checkout_never_loses_referenced_sku",
+      "reason": "TEST_MONGODB_URI required for real ledger/order transactions"
+    },
+    {
+      "test": "test_inventory.InventoryMongoFlowTests.test_edit_racing_purchase_does_not_restore_old_stock",
+      "reason": "TEST_MONGODB_URI required for real ledger/order transactions"
+    },
+    {
+      "test": "test_inventory.InventoryMongoFlowTests.test_ledger_insert_failure_rolls_back_checkout",
+      "reason": "TEST_MONGODB_URI required for real ledger/order transactions"
+    },
+    {
+      "test": "test_inventory.InventoryMongoFlowTests.test_purchase_cancel_has_one_sale_and_one_return",
+      "reason": "TEST_MONGODB_URI required for real ledger/order transactions"
+    },
+    {
+      "test": "test_inventory.InventoryMongoFlowTests.test_v2_date_validator_rejects_text_but_keeps_legacy_migratable",
+      "reason": "TEST_MONGODB_URI required for real ledger/order transactions"
+    },
+    {
+      "test": "test_inventory_api.InventoryTransactionTests.test_concurrent_retries_and_decrements",
+      "reason": "TEST_MONGODB_URI required for transaction checks"
+    },
+    {
+      "test": "test_inventory_api.InventoryTransactionTests.test_validator_failure_rolls_back_stock",
+      "reason": "TEST_MONGODB_URI required for transaction checks"
+    },
+    {
+      "test": "test_inventory_model.InventorySchemaMongoTests.test_database_rejects_invalid_direct_writes",
+      "reason": "TEST_MONGODB_URI is required for real MongoDB checks"
+    },
+    {
+      "test": "test_inventory_model.InventorySchemaMongoTests.test_unique_request_and_business_events",
+      "reason": "TEST_MONGODB_URI is required for real MongoDB checks"
+    },
+    {
+      "test": "test_week2.MongoDBFlowTests.test_changed_price_keeps_stock_and_cart",
+      "reason": "TEST_MONGODB_URI is required for real replica-set tests"
+    },
+    {
+      "test": "test_week2.MongoDBFlowTests.test_checkout_snapshot_cart_and_retry",
+      "reason": "TEST_MONGODB_URI is required for real replica-set tests"
+    },
+    {
+      "test": "test_week2.MongoDBFlowTests.test_failure_after_stock_update_rolls_back",
+      "reason": "TEST_MONGODB_URI is required for real replica-set tests"
+    },
+    {
+      "test": "test_week2.MongoDBFlowTests.test_other_customer_cannot_read_order",
+      "reason": "TEST_MONGODB_URI is required for real replica-set tests"
+    },
+    {
+      "test": "test_week2.MongoDBFlowTests.test_two_buyers_cannot_buy_the_last_item",
+      "reason": "TEST_MONGODB_URI is required for real replica-set tests"
+    },
+    {
+      "test": "test_week3.AdminMongoTests.test_admin_crud_and_snapshot_category_revenue",
+      "reason": "TEST_MONGODB_URI is required"
+    },
+    {
+      "test": "test_week3.AdminMongoTests.test_changed_price_keeps_stock_and_cart",
+      "reason": "TEST_MONGODB_URI is required"
+    },
+    {
+      "test": "test_week3.AdminMongoTests.test_checkout_snapshot_cart_and_retry",
+      "reason": "TEST_MONGODB_URI is required"
+    },
+    {
+      "test": "test_week3.AdminMongoTests.test_failure_after_stock_update_rolls_back",
+      "reason": "TEST_MONGODB_URI is required"
+    },
+    {
+      "test": "test_week3.AdminMongoTests.test_other_customer_cannot_read_order",
+      "reason": "TEST_MONGODB_URI is required"
+    },
+    {
+      "test": "test_week3.AdminMongoTests.test_two_buyers_cannot_buy_the_last_item",
+      "reason": "TEST_MONGODB_URI is required"
+    }
+  ],
+  "harness": "unittest discover with event/timer-only loop; avoids Windows sandbox socketpair; real network IO not simulated",
+  "mongodb_integration_verified": false,
+  "frontend_observed": {
+    "typescript": "passed",
+    "production_build": "passed (Next.js 14.2.35, 19/19 pages)",
+    "test_inventory": "passed",
+    "test_comparison": "passed"
+  },
+  "limitations": [
+    "Atlas DNS/connection unavailable; no production migration applied",
+    "MongoDB integration tests require TEST_MONGODB_URI",
+    "Browser visual/mobile E2E and TV2 cross-review remain pending"
+  ]
+}

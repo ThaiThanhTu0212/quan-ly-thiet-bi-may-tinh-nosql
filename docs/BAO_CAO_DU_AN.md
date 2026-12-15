@@ -4,7 +4,7 @@
 
 Hệ thống bán linh kiện và xây dựng cấu hình PC dùng Next.js, FastAPI và MongoDB. Báo cáo trình bày lựa chọn mô hình dữ liệu, luồng đặt hàng, thống kê doanh thu và phương pháp đo index. Số liệu hiệu năng chỉ được công nhận khi có kết quả chạy thực tế; không suy diễn thời gian truy vấn từ code.
 
-## Mô hình năm collection
+## Mô hình collection
 
 | Collection | Dữ liệu nhúng | Lý do |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ Hệ thống bán linh kiện và xây dựng cấu hình PC dùng Next.js, Fast
 | orders | items snapshot, shipping_address, dates | Giữ lịch sử mua dù tên, giá hoặc danh mục sản phẩm thay đổi |
 | pc_builds | components snapshot | Cấu hình chia sẻ có dữ liệu linh kiện tại thời điểm lưu |
 | locations | districts chứa wards | Chọn địa chỉ ba cấp với một truy vấn |
+| inventory_movements | Mỗi document là một biến động, tham chiếu SKU/đơn/người thực hiện | Lịch sử tăng liên tục được tách riêng, không làm phình product |
 
 ## Denormalization và snapshot
 
@@ -41,7 +42,7 @@ Quản trị chỉ chuyển Chờ xác nhận sang Đang giao hoặc Đã hủy;
 
 ## Ba pipeline doanh thu
 
-1. Theo tháng: match đơn đã giao, chuyển created_at về date, lọc năm theo múi giờ Việt Nam, unwind items, group theo tháng và sum quantity × unit_price, sort tăng dần. API điền tháng không có đơn bằng 0.
+1. Theo tháng: match đơn đã giao và khoảng dates.created_at BSON Date theo năm/múi giờ Việt Nam, unwind items, group theo tháng và sum quantity × unit_price, sort tăng dần. API điền tháng không có đơn bằng 0.
 2. Top 10: match đơn đã giao, unwind items, group theo SKU, sum số lượng và doanh thu snapshot, sort theo số lượng giảm dần, limit 10.
 3. Theo danh mục: match đơn đã giao, unwind items, group theo category.name snapshot, sum doanh thu và số lượng, sort theo doanh thu giảm dần.
 
@@ -70,3 +71,30 @@ API admin yêu cầu quyền admin tại server; frontend kiểm tra phiên và 
 ## Giới hạn
 
 Chưa có cổng thanh toán hoặc xác minh giao dịch ngân hàng. Xóa sản phẩm không xóa snapshot đơn hàng; cart có SKU đã xóa hiển thị không còn bán. Số liệu đơn cũ không có category snapshot không tự phục hồi được chính xác nên được ghi rõ là chưa phân loại. Merge dev vào main cần review và phê duyệt trước khi thực hiện.
+
+
+## Bổ sung TV1: lịch sử kho và lựa chọn mô hình
+
+`inventory_movements` là collection thứ sáu, mỗi lần tăng/giảm có SKU, delta, loại, actor_id, request_id, order_code và created_at BSON Date. Không nhúng toàn bộ lịch sử vào products vì mảng này tăng theo số giao dịch. Dữ liệu giỏ và địa chỉ có giới hạn vẫn nhúng trong users; chi tiết đơn là snapshot vì cần đọc chung và giữ lịch sử giá/tên.
+
+```mermaid
+flowchart TD
+    A["Kiểm tra giỏ, giá, địa chỉ"] --> B["Transaction snapshot / majority"]
+    B --> C["Số dư chuyển đổi nếu cần; trừ stock"]
+    C --> D["Ghi sale; đơn snapshot; cập nhật giỏ"]
+    D --> E{"Mọi bước thành công?"}
+    E -->|Có| F["Commit cùng nhau"]
+    E -->|Không| G["Rollback toàn bộ"]
+```
+
+Tạo sản phẩm có tồn đầu kỳ ghi opening cùng transaction. Hủy đơn hoàn kho, ghi cancellation và trạng thái cùng transaction. Stock chỉ cập nhật bằng nghiệp vụ kho và mua/hủy; API sửa metadata bỏ stock khỏi $set. Unique request chống lặp thao tác thủ công; unique order/SKU theo từng loại chống lặp sale/cancellation. Cần phân biệt retry cùng request với một thao tác mới hợp lệ, và so sánh payload khi request_id bị dùng lại.
+
+SKU đã có đơn/ledger không được xóa cứng. Việc này giữ tham chiếu và tránh mất nơi hoàn kho. Khách chỉ hủy đơn chờ của chính mình; admin có luồng cập nhật trạng thái riêng. Actor của lịch sử lấy từ tài khoản đã xác thực, không lấy từ body client.
+
+### Chuyển đổi dữ liệu và giới hạn
+
+Đơn mới có schema_version=2, ngày là BSON Date UTC. Validator theo phiên bản giữ khả năng chuyển đổi đơn cũ; migration dry-run trước, báo ngày thiếu/không có timezone, sao lưu Extended JSON trước ghi và dùng compare-and-set để không ghi đè thay đổi đồng thời. Fingerprint các trường nghiệp vụ trước/sau kiểm tra số đơn/giá/tổng tiền và các trường khác không bị migration thay đổi. Script khôi phục chỉ thay ngày/phiên bản nếu dữ liệu còn khớp bản đã chuyển.
+
+Sản phẩm cũ có số dư chuyển đổi tại thời điểm bắt đầu theo dõi. Không tạo các biến động trong quá khứ giả định. Nếu có lịch sử TV1-02 trước mốc này, đối chiếu từ inventory_baseline_at, không cộng lặp lịch sử trước mốc. Không có số dư 0; sản phẩm tồn 0 vẫn được đánh marker.
+
+Bản bàn giao source đã có unit/ASGI tests và production build. Transaction thật, kết quả migration trên bản sao, review chéo TV2 và ảnh Atlas phải được bổ sung sau chạy thực tế. Môi trường agent hiện không kết nối được MongoDB; không coi mock rollback là bằng chứng ACID. Chi tiết lệnh, ma trận bàn giao: [TV1-03 đến TV1-07](TV1_03_07_BAN_GIAO.md).

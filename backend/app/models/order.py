@@ -1,5 +1,7 @@
 from typing import Literal
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
+from datetime import datetime
+from app.services.order_dates import parse_order_date
 
 
 class CartEntry(BaseModel):
@@ -37,10 +39,15 @@ class OrderCreateRequest(BaseModel):
 
 
 class OrderDates(BaseModel):
-    cancelled_at: str | None = None
-    created_at: str
-    paid_at: str | None = None
-    estimated_delivery: str | None = None
+    cancelled_at: datetime | None = None
+    created_at: datetime
+    paid_at: datetime | None = None
+    estimated_delivery: datetime | None = None
+
+    @field_validator('created_at', 'paid_at', 'estimated_delivery', 'cancelled_at', mode='before')
+    @classmethod
+    def normalize_utc(cls, value):
+        return None if value is None else parse_order_date(value)
 
 
 class OrderResponse(BaseModel):

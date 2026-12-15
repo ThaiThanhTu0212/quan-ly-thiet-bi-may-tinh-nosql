@@ -26,6 +26,7 @@ venv/
 .venv/
 .mongo-rs/
 backend/uploads/
+backend/.backups/
 ENV/
 env.bak/
 venv.bak/

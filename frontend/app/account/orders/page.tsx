@@ -52,7 +52,7 @@ function History({ placed }: { placed?: string }) {
         : orders.map(order => (
           <article key={order.order_code} className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex flex-wrap justify-between gap-3">
-              <div><h2 className="break-all font-semibold">{order.order_code}</h2><p className="mt-1 text-sm text-slate-400">{new Date(order.dates.created_at).toLocaleString('vi-VN')}</p></div>
+              <div><h2 className="break-all font-semibold">{order.order_code}</h2><p className="mt-1 text-sm text-slate-400">{new Date(order.dates.created_at).toLocaleString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'})}</p></div>
               <div className="text-sm"><p className={order.status === 'Đã hủy' ? 'text-rose-300' : 'text-sky-300'}>{order.status}</p><p className="text-slate-400">{order.payment_status}</p></div>
             </div>
             {order.status==='Đã hủy'?<p className="text-sm text-rose-300">Đơn hàng đã hủy.</p>:<ol aria-label="Tiến trình giao hàng" className="grid grid-cols-3 gap-2 text-xs">{['Chờ xác nhận','Đang giao','Đã giao'].map((step,index)=>{const current=['Chờ xác nhận','Đang giao','Đã giao'].indexOf(order.status);return <li key={step} aria-current={index===current?'step':undefined} className={'rounded-lg border p-3 '+(index<=current?'border-sky-700 text-sky-300':'border-slate-800 text-slate-500')}>{index+1}. {step}</li>;})}</ol>}

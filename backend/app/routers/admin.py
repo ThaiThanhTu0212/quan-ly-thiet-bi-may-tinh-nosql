@@ -1,11 +1,10 @@
 """Authenticated administration endpoints."""
-import math
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from starlette.concurrency import run_in_threadpool
 from uuid import uuid4
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, ValidationInfo, field_validator
 from pymongo.errors import DuplicateKeyError, OperationFailure
 from app.database.connection import get_database
 from app.models.product import ProductBase
@@ -13,6 +12,7 @@ from app.routers.auth import check_origin, require_admin
 from app.routers.orders import get_orders, update_order_status
 from app.models.user import UserResponse
 from app.services.images import UPLOAD_DIR, MAX_IMAGE_BYTES, image_extension, normalize_image_url
+from database.product_validation import validate_specs
 
 router = APIRouter(prefix="/admin", tags=["Administration"], dependencies=[Depends(require_admin), Depends(check_origin)])
 
@@ -57,29 +57,12 @@ class ProductWrite(ProductBase):
 
     @field_validator("specs")
     @classmethod
-    def safe_specs(cls, value: dict[str, Any]):
-        numeric = {"tdp_watt", "wattage", "recommended_psu_watt", "length_mm", "max_gpu_length_mm", "height_mm", "max_cpu_cooler_height_mm", "max_tdp_cooling_watt", "capacity_gb", "vram_gb", "cores", "threads", "ram_slots", "max_ram_gb", "bus_speed_mhz", "modules", "base_clock_ghz", "boost_clock_ghz", "cache_mb", "voltage_v", "read_speed_mbps", "write_speed_mbps", "rpm", "fan_size_mm", "included_fans", "radiator_size_mm", "screen_size_inch", "refresh_rate_hz", "response_time_ms"}
-        for key in numeric & value.keys():
-            number = value[key]
-            if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) or number < 0:
-                raise ValueError(f"{key} phải là số không âm")
-        for key in {"supported_sockets", "supported_motherboards"} & value.keys():
-            if not isinstance(value[key], list) or not all(isinstance(item, str) and item.strip() for item in value[key]):
-                raise ValueError(f"{key} phải là danh sách chuỗi")
-        for key in {"socket", "ram_type", "form_factor"} & value.keys():
-            if not isinstance(value[key], str) or not value[key].strip():
-                raise ValueError(f"{key} phải là chuỗi không rỗng")
-        def check(item):
-            if isinstance(item, dict):
-                for key, val in item.items():
-                    if not key or key.startswith("$") or "." in key or "\x00" in key:
-                        raise ValueError("Tên thông số không hợp lệ")
-                    check(val)
-            elif isinstance(item, list):
-                for val in item: check(val)
-            elif isinstance(item, float) and not math.isfinite(item):
-                raise ValueError("Thông số phải hữu hạn")
-        check(value)
+    def safe_specs(cls, value: dict[str, Any], info: ValidationInfo):
+        category = info.data.get("category")
+        issues = validate_specs(category.id if category else None, value)
+        if issues:
+            issue = issues[0]
+            raise ValueError(f"{issue.field}: {issue.message}")
         return value
 
 

@@ -1,0 +1,5510 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>TV2-05 · Benchmark index MongoDB</title>
+<style>body{font:16px system-ui;color:#142437;max-width:1200px;margin:36px auto;padding:0 20px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px;border:1px solid #ccd5df;text-align:left}th{background:#eaf2fa}pre{overflow:auto;background:#f1f5f9;padding:12px}section{margin:30px 0}summary{cursor:pointer;color:#174c83}details{margin:10px 0}.table{overflow:auto}</style>
+<h1>TV2-05 · Benchmark index MongoDB</h1>
+<p>2026-12-14T05:12:24.913978+00:00 UTC · Nhánh feat/query-index-benchmark dựa trên 0f9c917 (PR #7 / feat/catalog-facets). Chuyển base về dev sau khi #7 vào dev.</p>
+<p>MongoDB 8.0.38 · 100,000 sản phẩm · 100,000 đơn tổng hợp · seed 20261214 · 3 warmup + 20 lượt đo mỗi cấu hình</p>
+<p>Sản phẩm chia vòng qua 9 danh mục. Giá theo bậc 50.000 VND để có giá trùng. Khoảng 20% tên có Orbit. Đơn có ngày UTC trong năm 2026 và tập trung một phần vào U0000.</p>
+<h2>Phương pháp và giới hạn</h2><ul>
+<li>Mỗi nhóm chỉ thêm một index giữa hai pha. Wildcard được đo trước và có mặt ở cả hai pha của nhóm danh mục và facets. Danh sách index nền ghi riêng trong từng ca.</li>
+<li>Mỗi lượt gồm một lần đọc hết kết quả để đo wall time (gồm PyMongo, loopback và xử lý kết quả) và một lệnh explain executionStats riêng. Lượt warmup bị loại khỏi số liệu.</li>
+<li>Bước kiểm tra ngoài phép đo đối chiếu chính xác ID theo thứ tự, total và các bucket cùng nhãn/count khi có facets. Mỗi lượt tiếp tục so sánh kết quả đã đọc. Hash và tối đa 24 ID đầu được lưu cùng báo cáo.</li>
+<li>nReturned trong bảng là số hàng ở cursor, còn outerFacetNReturned là số document bao ngoài. Đối chiếu items, total và từng bucket trong kết quả, cùng nReturned của các nhánh facet.</li>
+<li>Các nhãn hãng cố định một tên trên mỗi ID. Đo trực tiếp pipeline facets TV2-02; không gồm HTTP, các truy vấn metadata cũ hay độ trễ Atlas.</li>
+<li>Dữ liệu tổng hợp, cùng tiến trình đo, theo thứ tự baseline rồi sau thêm index. Cache lạnh nằm ngoài phạm vi phép đo. Giá trị explain 0 ms nằm dưới độ phân giải hiển thị.</li>
+</ul><p>Chỉ là harness tổng hợp với BSON Date UTC. Nghiệm thu sau TV1-05, khi đã chốt query user_id, nhánh legacy qua customer_email và thứ tự sort dates.created_at/order_code. Chưa đo nhánh email.</p>
+<section><h2>Specs socket AM5</h2>
+<p>Khớp 3,304 · Trả 3,304 ID · Index thêm idx_wildcard_specs</p>
+<div class="table"><table><thead><tr><th>Cấu hình</th><th>Hint</th><th>Index trong winning plan</th><th>nReturned</th><th>Docs examined</th><th>Keys examined</th><th>Explain cursor ms</th><th>Wall ms</th><th>Lượt 0 ms</th><th>Kết quả</th></tr></thead><tbody>
+<tr><td>baseline</td><td>—</td><td>idx_unique_sku</td><td>3304.0</td><td>100000.0</td><td>100000.0</td><td>245.0</td><td>236.12</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_planner</td><td>—</td><td>idx_unique_sku</td><td>3304.0</td><td>100000.0</td><td>100000.0</td><td>265.0</td><td>251.029</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_hint</td><td>idx_wildcard_specs</td><td>idx_wildcard_specs</td><td>3304.0</td><td>3304.0</td><td>3304.0</td><td>11.0</td><td>14.889</td><td>0</td><td>Khớp baseline</td></tr>
+</tbody></table></div><p>Các cột chỉ số hiển thị trung vị của 20 lượt.</p>
+<details><summary>Query, kết quả và thống kê chi tiết</summary><pre>{
+  &quot;title&quot;: &quot;Specs socket AM5&quot;,
+  &quot;command&quot;: {
+    &quot;find&quot;: &quot;products&quot;,
+    &quot;filter&quot;: {
+      &quot;specs.socket&quot;: &quot;AM5&quot;
+    },
+    &quot;sort&quot;: {
+      &quot;sku&quot;: 1
+    },
+    &quot;projection&quot;: {
+      &quot;_id&quot;: 0,
+      &quot;sku&quot;: 1
+    }
+  },
+  &quot;candidateIndex&quot;: &quot;idx_wildcard_specs&quot;,
+  &quot;indexesAtBaseline&quot;: [
+    &quot;_id_&quot;,
+    &quot;idx_unique_sku&quot;,
+    &quot;idx_category_price&quot;,
+    &quot;idx_brand&quot;,
+    &quot;idx_text_name_brand_desc&quot;
+  ],
+  &quot;matchedTotal&quot;: 3304,
+  &quot;orderedCount&quot;: 3304,
+  &quot;orderedIdsSha256&quot;: &quot;757d204192eaa59dc9cc2534c8dc0e8525cc1e5903fbe47768b355e0036fe394&quot;,
+  &quot;pageIdsOrFirst24&quot;: [
+    &quot;BENCH-P0000010&quot;,
+    &quot;BENCH-P0000046&quot;,
+    &quot;BENCH-P0000090&quot;,
+    &quot;BENCH-P0000127&quot;,
+    &quot;BENCH-P0000153&quot;,
+    &quot;BENCH-P0000171&quot;,
+    &quot;BENCH-P0000253&quot;,
+    &quot;BENCH-P0000297&quot;,
+    &quot;BENCH-P0000316&quot;,
+    &quot;BENCH-P0000325&quot;,
+    &quot;BENCH-P0000351&quot;,
+    &quot;BENCH-P0000433&quot;,
+    &quot;BENCH-P0000442&quot;,
+    &quot;BENCH-P0000451&quot;,
+    &quot;BENCH-P0000504&quot;,
+    &quot;BENCH-P0000640&quot;,
+    &quot;BENCH-P0000685&quot;,
+    &quot;BENCH-P0000703&quot;,
+    &quot;BENCH-P0000720&quot;,
+    &quot;BENCH-P0000748&quot;,
+    &quot;BENCH-P0000756&quot;,
+    &quot;BENCH-P0000784&quot;,
+    &quot;BENCH-P0000793&quot;,
+    &quot;BENCH-P0000810&quot;
+  ],
+  &quot;facets&quot;: null,
+  &quot;configurations&quot;: [
+    {
+      &quot;configuration&quot;: &quot;baseline&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 3304.0,
+        &quot;docsExaminedMedian&quot;: 100000.0,
+        &quot;keysExaminedMedian&quot;: 100000.0,
+        &quot;executionTimeMillisMedian&quot;: 245.0,
+        &quot;wallMsMedian&quot;: 236.12,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 223.173,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 242,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 233.975,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 261,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 242.766,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 217,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 249.33,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 268,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 234.161,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 260,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 227.927,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 241,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 226.411,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 250,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 237.762,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 226,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 234.479,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 250,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 246.514,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 210,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 226.974,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 258,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 217.081,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 213,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 217.359,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 239,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 261.693,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 295,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 249.324,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 241,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 228.663,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 244,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 246.534,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 258,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 240.75,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 245,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 255.675,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 257,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 242.298,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 245,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;PROJECTION_SIMPLE&quot;,
+          &quot;transformBy&quot;: {
+            &quot;_id&quot;: 0,
+            &quot;sku&quot;: 1
+          },
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;FETCH&quot;,
+            &quot;filter&quot;: {
+              &quot;specs.socket&quot;: {
+                &quot;$eq&quot;: &quot;AM5&quot;
+              }
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;IXSCAN&quot;,
+              &quot;keyPattern&quot;: {
+                &quot;sku&quot;: 1
+              },
+              &quot;indexName&quot;: &quot;idx_unique_sku&quot;,
+              &quot;isMultiKey&quot;: false,
+              &quot;multiKeyPaths&quot;: {
+                &quot;sku&quot;: []
+              },
+              &quot;isUnique&quot;: true,
+              &quot;isSparse&quot;: false,
+              &quot;isPartial&quot;: false,
+              &quot;indexVersion&quot;: 2,
+              &quot;direction&quot;: &quot;forward&quot;,
+              &quot;indexBounds&quot;: {
+                &quot;sku&quot;: [
+                  &quot;[MinKey, MaxKey]&quot;
+                ]
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_planner&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 3304.0,
+        &quot;docsExaminedMedian&quot;: 100000.0,
+        &quot;keysExaminedMedian&quot;: 100000.0,
+        &quot;executionTimeMillisMedian&quot;: 265.0,
+        &quot;wallMsMedian&quot;: 251.029,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 228.494,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 255,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 255.282,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 231,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 237.119,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 275,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 235.186,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 269,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 240.5,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 278,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 267.069,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 256,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 258.679,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 265,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 263.245,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 275,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 252.736,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 251,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 256.43,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 263,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 255.965,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 274,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 245.315,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 250,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 250.01,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 268,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 254.683,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 278,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 252.049,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 265,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 231.326,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 296,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 254.664,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 268,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 241.415,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 252,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 235.292,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 254,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 249.861,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 100000,
+          &quot;keysExamined&quot;: 100000,
+          &quot;executionTimeMillis&quot;: 249,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: true,
+          &quot;stage&quot;: &quot;PROJECTION_SIMPLE&quot;,
+          &quot;transformBy&quot;: {
+            &quot;_id&quot;: 0,
+            &quot;sku&quot;: 1
+          },
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;FETCH&quot;,
+            &quot;filter&quot;: {
+              &quot;specs.socket&quot;: {
+                &quot;$eq&quot;: &quot;AM5&quot;
+              }
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;IXSCAN&quot;,
+              &quot;keyPattern&quot;: {
+                &quot;sku&quot;: 1
+              },
+              &quot;indexName&quot;: &quot;idx_unique_sku&quot;,
+              &quot;isMultiKey&quot;: false,
+              &quot;multiKeyPaths&quot;: {
+                &quot;sku&quot;: []
+              },
+              &quot;isUnique&quot;: true,
+              &quot;isSparse&quot;: false,
+              &quot;isPartial&quot;: false,
+              &quot;indexVersion&quot;: 2,
+              &quot;direction&quot;: &quot;forward&quot;,
+              &quot;indexBounds&quot;: {
+                &quot;sku&quot;: [
+                  &quot;[MinKey, MaxKey]&quot;
+                ]
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_hint&quot;,
+      &quot;hint&quot;: &quot;idx_wildcard_specs&quot;,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 3304.0,
+        &quot;docsExaminedMedian&quot;: 3304.0,
+        &quot;keysExaminedMedian&quot;: 3304.0,
+        &quot;executionTimeMillisMedian&quot;: 11.0,
+        &quot;wallMsMedian&quot;: 14.889,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 15.172,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 17,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 13.925,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 17,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.766,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 14.142,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.062,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 14,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 17.723,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 14.389,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 12,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.073,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 12,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.242,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 13.98,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 13.522,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 14.376,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 13.976,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.413,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 16.057,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 15,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.116,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 12,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 14.235,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 14.717,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 13,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 15.274,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 14.694,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3304,
+          &quot;docsExamined&quot;: 3304,
+          &quot;keysExamined&quot;: 3304,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;SORT&quot;,
+          &quot;sortPattern&quot;: {
+            &quot;sku&quot;: 1
+          },
+          &quot;memLimit&quot;: 104857600,
+          &quot;type&quot;: &quot;simple&quot;,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;PROJECTION_SIMPLE&quot;,
+            &quot;transformBy&quot;: {
+              &quot;_id&quot;: 0,
+              &quot;sku&quot;: 1
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;FETCH&quot;,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;$_path&quot;: 1,
+                  &quot;specs.socket&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_wildcard_specs&quot;,
+                &quot;isMultiKey&quot;: false,
+                &quot;multiKeyPaths&quot;: {
+                  &quot;$_path&quot;: [],
+                  &quot;specs.socket&quot;: []
+                },
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;forward&quot;,
+                &quot;indexBounds&quot;: {
+                  &quot;$_path&quot;: [
+                    &quot;[\&quot;specs.socket\&quot;, \&quot;specs.socket\&quot;]&quot;
+                  ],
+                  &quot;specs.socket&quot;: [
+                    &quot;[\&quot;AM5\&quot;, \&quot;AM5\&quot;]&quot;
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    }
+  ]
+}</pre></details></section>
+<section><h2>Danh mục + khoảng giá + sort</h2>
+<p>Khớp 3,179 · Trả 24 ID · Index thêm idx_bench_category_price_sku</p>
+<div class="table"><table><thead><tr><th>Cấu hình</th><th>Hint</th><th>Index trong winning plan</th><th>nReturned</th><th>Docs examined</th><th>Keys examined</th><th>Explain cursor ms</th><th>Wall ms</th><th>Lượt 0 ms</th><th>Kết quả</th></tr></thead><tbody>
+<tr><td>baseline</td><td>—</td><td>idx_category_price</td><td>24.0</td><td>3179.0</td><td>3179.0</td><td>10.0</td><td>10.534</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_planner</td><td>—</td><td>idx_bench_category_price_sku</td><td>24.0</td><td>0.0</td><td>48.0</td><td>0.0</td><td>0.839</td><td>14</td><td>Khớp baseline</td></tr>
+<tr><td>after_hint</td><td>idx_bench_category_price_sku</td><td>idx_bench_category_price_sku</td><td>24.0</td><td>0.0</td><td>48.0</td><td>0.0</td><td>0.801</td><td>20</td><td>Khớp baseline</td></tr>
+</tbody></table></div><p>Các cột chỉ số hiển thị trung vị của 20 lượt.</p>
+<details><summary>Query, kết quả và thống kê chi tiết</summary><pre>{
+  &quot;title&quot;: &quot;Danh mục + khoảng giá + sort&quot;,
+  &quot;command&quot;: {
+    &quot;find&quot;: &quot;products&quot;,
+    &quot;filter&quot;: {
+      &quot;category.id&quot;: &quot;LSP02&quot;,
+      &quot;price&quot;: {
+        &quot;$gte&quot;: 1750000,
+        &quot;$lte&quot;: 4500000
+      }
+    },
+    &quot;sort&quot;: {
+      &quot;price&quot;: 1,
+      &quot;sku&quot;: 1
+    },
+    &quot;projection&quot;: {
+      &quot;_id&quot;: 0,
+      &quot;sku&quot;: 1
+    },
+    &quot;skip&quot;: 24,
+    &quot;limit&quot;: 24
+  },
+  &quot;candidateIndex&quot;: &quot;idx_bench_category_price_sku&quot;,
+  &quot;indexesAtBaseline&quot;: [
+    &quot;_id_&quot;,
+    &quot;idx_unique_sku&quot;,
+    &quot;idx_category_price&quot;,
+    &quot;idx_brand&quot;,
+    &quot;idx_text_name_brand_desc&quot;,
+    &quot;idx_wildcard_specs&quot;
+  ],
+  &quot;matchedTotal&quot;: 3179,
+  &quot;orderedCount&quot;: 24,
+  &quot;orderedIdsSha256&quot;: &quot;c7b8ca5419ec83adca7662b6dccbb1e0daee395031ea26cd9edef651638bfba3&quot;,
+  &quot;pageIdsOrFirst24&quot;: [
+    &quot;BENCH-P0047206&quot;,
+    &quot;BENCH-P0055045&quot;,
+    &quot;BENCH-P0055324&quot;,
+    &quot;BENCH-P0058492&quot;,
+    &quot;BENCH-P0061201&quot;,
+    &quot;BENCH-P0061813&quot;,
+    &quot;BENCH-P0062650&quot;,
+    &quot;BENCH-P0064036&quot;,
+    &quot;BENCH-P0064234&quot;,
+    &quot;BENCH-P0067402&quot;,
+    &quot;BENCH-P0068464&quot;,
+    &quot;BENCH-P0069337&quot;,
+    &quot;BENCH-P0069616&quot;,
+    &quot;BENCH-P0070381&quot;,
+    &quot;BENCH-P0070732&quot;,
+    &quot;BENCH-P0071353&quot;,
+    &quot;BENCH-P0075907&quot;,
+    &quot;BENCH-P0076024&quot;,
+    &quot;BENCH-P0077923&quot;,
+    &quot;BENCH-P0079237&quot;,
+    &quot;BENCH-P0079759&quot;,
+    &quot;BENCH-P0080605&quot;,
+    &quot;BENCH-P0083602&quot;,
+    &quot;BENCH-P0083890&quot;
+  ],
+  &quot;facets&quot;: null,
+  &quot;configurations&quot;: [
+    {
+      &quot;configuration&quot;: &quot;baseline&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 24.0,
+        &quot;docsExaminedMedian&quot;: 3179.0,
+        &quot;keysExaminedMedian&quot;: 3179.0,
+        &quot;executionTimeMillisMedian&quot;: 10.0,
+        &quot;wallMsMedian&quot;: 10.534,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 10.399,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.041,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 9.83,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 9.997,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 9.979,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.67,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.497,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.808,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.673,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.162,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.941,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.501,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 11.157,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.667,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.736,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 9,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.081,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 12.23,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.134,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 10.567,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 11,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 11.376,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 10,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;PROJECTION_SIMPLE&quot;,
+          &quot;transformBy&quot;: {
+            &quot;_id&quot;: 0,
+            &quot;sku&quot;: 1
+          },
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;SKIP&quot;,
+            &quot;skipAmount&quot;: 24,
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;SORT&quot;,
+              &quot;sortPattern&quot;: {
+                &quot;price&quot;: 1,
+                &quot;sku&quot;: 1
+              },
+              &quot;memLimit&quot;: 104857600,
+              &quot;limitAmount&quot;: 48,
+              &quot;type&quot;: &quot;simple&quot;,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;FETCH&quot;,
+                &quot;inputStage&quot;: {
+                  &quot;stage&quot;: &quot;IXSCAN&quot;,
+                  &quot;keyPattern&quot;: {
+                    &quot;category.id&quot;: 1,
+                    &quot;price&quot;: 1
+                  },
+                  &quot;indexName&quot;: &quot;idx_category_price&quot;,
+                  &quot;isMultiKey&quot;: false,
+                  &quot;multiKeyPaths&quot;: {
+                    &quot;category.id&quot;: [],
+                    &quot;price&quot;: []
+                  },
+                  &quot;isUnique&quot;: false,
+                  &quot;isSparse&quot;: false,
+                  &quot;isPartial&quot;: false,
+                  &quot;indexVersion&quot;: 2,
+                  &quot;direction&quot;: &quot;forward&quot;,
+                  &quot;indexBounds&quot;: {
+                    &quot;category.id&quot;: [
+                      &quot;[\&quot;LSP02\&quot;, \&quot;LSP02\&quot;]&quot;
+                    ],
+                    &quot;price&quot;: [
+                      &quot;[1750000, 4500000]&quot;
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_planner&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 24.0,
+        &quot;docsExaminedMedian&quot;: 0.0,
+        &quot;keysExaminedMedian&quot;: 48.0,
+        &quot;executionTimeMillisMedian&quot;: 0.0,
+        &quot;wallMsMedian&quot;: 0.839,
+        &quot;explainZeroMsRuns&quot;: 14
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 1.353,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 1,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 2.139,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 1,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.677,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.823,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.73,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.728,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.798,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.947,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.714,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.933,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.797,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.984,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.183,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 1,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.369,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 1,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.757,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 1,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.296,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 1,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.073,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.854,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.661,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.697,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: true,
+          &quot;stage&quot;: &quot;LIMIT&quot;,
+          &quot;limitAmount&quot;: 24,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;PROJECTION_COVERED&quot;,
+            &quot;transformBy&quot;: {
+              &quot;_id&quot;: 0,
+              &quot;sku&quot;: 1
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;SKIP&quot;,
+              &quot;skipAmount&quot;: 24,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;category.id&quot;: 1,
+                  &quot;price&quot;: 1,
+                  &quot;sku&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_bench_category_price_sku&quot;,
+                &quot;isMultiKey&quot;: false,
+                &quot;multiKeyPaths&quot;: {
+                  &quot;category.id&quot;: [],
+                  &quot;price&quot;: [],
+                  &quot;sku&quot;: []
+                },
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;forward&quot;,
+                &quot;indexBounds&quot;: {
+                  &quot;category.id&quot;: [
+                    &quot;[\&quot;LSP02\&quot;, \&quot;LSP02\&quot;]&quot;
+                  ],
+                  &quot;price&quot;: [
+                    &quot;[1750000, 4500000]&quot;
+                  ],
+                  &quot;sku&quot;: [
+                    &quot;[MinKey, MaxKey]&quot;
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_hint&quot;,
+      &quot;hint&quot;: &quot;idx_bench_category_price_sku&quot;,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 24.0,
+        &quot;docsExaminedMedian&quot;: 0.0,
+        &quot;keysExaminedMedian&quot;: 48.0,
+        &quot;executionTimeMillisMedian&quot;: 0.0,
+        &quot;wallMsMedian&quot;: 0.801,
+        &quot;explainZeroMsRuns&quot;: 20
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 0.812,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.741,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.735,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.663,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.79,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.867,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.072,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.295,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.994,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.327,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.252,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.989,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.855,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.722,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.63,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.615,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.7,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.706,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.714,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.903,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;LIMIT&quot;,
+          &quot;limitAmount&quot;: 24,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;PROJECTION_COVERED&quot;,
+            &quot;transformBy&quot;: {
+              &quot;_id&quot;: 0,
+              &quot;sku&quot;: 1
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;SKIP&quot;,
+              &quot;skipAmount&quot;: 24,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;category.id&quot;: 1,
+                  &quot;price&quot;: 1,
+                  &quot;sku&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_bench_category_price_sku&quot;,
+                &quot;isMultiKey&quot;: false,
+                &quot;multiKeyPaths&quot;: {
+                  &quot;category.id&quot;: [],
+                  &quot;price&quot;: [],
+                  &quot;sku&quot;: []
+                },
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;forward&quot;,
+                &quot;indexBounds&quot;: {
+                  &quot;category.id&quot;: [
+                    &quot;[\&quot;LSP02\&quot;, \&quot;LSP02\&quot;]&quot;
+                  ],
+                  &quot;price&quot;: [
+                    &quot;[1750000, 4500000]&quot;
+                  ],
+                  &quot;sku&quot;: [
+                    &quot;[MinKey, MaxKey]&quot;
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    }
+  ]
+}</pre></details></section>
+<section><h2>Facets nhiều nhóm</h2>
+<p>Khớp 192 · Trả 24 ID · Index thêm idx_bench_category_price_sku</p>
+<div class="table"><table><thead><tr><th>Cấu hình</th><th>Hint</th><th>Index trong winning plan</th><th>nReturned</th><th>Docs examined</th><th>Keys examined</th><th>Explain cursor ms</th><th>Wall ms</th><th>Lượt 0 ms</th><th>Kết quả</th></tr></thead><tbody>
+<tr><td>baseline</td><td>—</td><td>idx_category_price</td><td>3179.0</td><td>3179.0</td><td>3179.0</td><td>31.0</td><td>31.712</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_planner</td><td>—</td><td>idx_category_price</td><td>3179.0</td><td>3179.0</td><td>3179.0</td><td>30.5</td><td>32.008</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_hint</td><td>idx_bench_category_price_sku</td><td>idx_bench_category_price_sku</td><td>3179.0</td><td>3179.0</td><td>3179.0</td><td>30.0</td><td>31.377</td><td>0</td><td>Khớp baseline</td></tr>
+</tbody></table></div><p>Các cột chỉ số hiển thị trung vị của 20 lượt.</p>
+<details><summary>Query, kết quả và thống kê chi tiết</summary><pre>{
+  &quot;title&quot;: &quot;Facets nhiều nhóm&quot;,
+  &quot;command&quot;: {
+    &quot;aggregate&quot;: &quot;products&quot;,
+    &quot;pipeline&quot;: [
+      {
+        &quot;$match&quot;: {
+          &quot;category.id&quot;: &quot;LSP02&quot;,
+          &quot;price&quot;: {
+            &quot;$gte&quot;: 1750000,
+            &quot;$lte&quot;: 4500000
+          }
+        }
+      },
+      {
+        &quot;$facet&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$sort&quot;: {
+                &quot;price&quot;: 1,
+                &quot;sku&quot;: 1
+              }
+            },
+            {
+              &quot;$skip&quot;: 24
+            },
+            {
+              &quot;$limit&quot;: 24
+            },
+            {
+              &quot;$project&quot;: {
+                &quot;_id&quot;: 0
+              }
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$count&quot;: &quot;value&quot;
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$eq&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$brand.id&quot;
+                        },
+                        &quot;string&quot;
+                      ]
+                    },
+                    {
+                      &quot;$ne&quot;: [
+                        &quot;$brand.id&quot;,
+                        &quot;&quot;
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$brand.id&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$eq&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$specs.socket&quot;
+                        },
+                        &quot;string&quot;
+                      ]
+                    },
+                    {
+                      &quot;$ne&quot;: [
+                        &quot;$specs.socket&quot;,
+                        &quot;&quot;
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$specs.socket&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$eq&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$specs.ram_type&quot;
+                        },
+                        &quot;string&quot;
+                      ]
+                    },
+                    {
+                      &quot;$ne&quot;: [
+                        &quot;$specs.ram_type&quot;,
+                        &quot;&quot;
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$specs.ram_type&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$in&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$specs.capacity_gb&quot;
+                        },
+                        [
+                          &quot;int&quot;,
+                          &quot;long&quot;
+                        ]
+                      ]
+                    },
+                    {
+                      &quot;$gt&quot;: [
+                        &quot;$specs.capacity_gb&quot;,
+                        0
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$specs.capacity_gb&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    &quot;cursor&quot;: {}
+  },
+  &quot;candidateIndex&quot;: &quot;idx_bench_category_price_sku&quot;,
+  &quot;indexesAtBaseline&quot;: [
+    &quot;_id_&quot;,
+    &quot;idx_unique_sku&quot;,
+    &quot;idx_category_price&quot;,
+    &quot;idx_brand&quot;,
+    &quot;idx_text_name_brand_desc&quot;,
+    &quot;idx_wildcard_specs&quot;
+  ],
+  &quot;matchedTotal&quot;: 192,
+  &quot;orderedCount&quot;: 24,
+  &quot;orderedIdsSha256&quot;: &quot;9180cf266eb1256ac4942162e1f63c64845756cd78aa11bb0720e097b03429ee&quot;,
+  &quot;pageIdsOrFirst24&quot;: [
+    &quot;BENCH-P0069580&quot;,
+    &quot;BENCH-P0021457&quot;,
+    &quot;BENCH-P0049447&quot;,
+    &quot;BENCH-P0093214&quot;,
+    &quot;BENCH-P0095266&quot;,
+    &quot;BENCH-P0010387&quot;,
+    &quot;BENCH-P0043435&quot;,
+    &quot;BENCH-P0038449&quot;,
+    &quot;BENCH-P0054091&quot;,
+    &quot;BENCH-P0088498&quot;,
+    &quot;BENCH-P0028738&quot;,
+    &quot;BENCH-P0030565&quot;,
+    &quot;BENCH-P0050266&quot;,
+    &quot;BENCH-P0061570&quot;,
+    &quot;BENCH-P0059176&quot;,
+    &quot;BENCH-P0089308&quot;,
+    &quot;BENCH-P0027406&quot;,
+    &quot;BENCH-P0022465&quot;,
+    &quot;BENCH-P0040402&quot;,
+    &quot;BENCH-P0069562&quot;,
+    &quot;BENCH-P0097777&quot;,
+    &quot;BENCH-P0044254&quot;,
+    &quot;BENCH-P0060904&quot;,
+    &quot;BENCH-P0080884&quot;
+  ],
+  &quot;facets&quot;: {
+    &quot;brand&quot;: [
+      {
+        &quot;value&quot;: &quot;CT01&quot;,
+        &quot;label&quot;: &quot;Hãng 01&quot;,
+        &quot;count&quot;: 96
+      },
+      {
+        &quot;value&quot;: &quot;CT02&quot;,
+        &quot;label&quot;: &quot;Hãng 02&quot;,
+        &quot;count&quot;: 96
+      },
+      {
+        &quot;value&quot;: &quot;CT03&quot;,
+        &quot;label&quot;: &quot;Hãng 03&quot;,
+        &quot;count&quot;: 76
+      },
+      {
+        &quot;value&quot;: &quot;CT04&quot;,
+        &quot;label&quot;: &quot;Hãng 04&quot;,
+        &quot;count&quot;: 106
+      },
+      {
+        &quot;value&quot;: &quot;CT05&quot;,
+        &quot;label&quot;: &quot;Hãng 05&quot;,
+        &quot;count&quot;: 88
+      },
+      {
+        &quot;value&quot;: &quot;CT06&quot;,
+        &quot;label&quot;: &quot;Hãng 06&quot;,
+        &quot;count&quot;: 95
+      },
+      {
+        &quot;value&quot;: &quot;CT07&quot;,
+        &quot;label&quot;: &quot;Hãng 07&quot;,
+        &quot;count&quot;: 86
+      },
+      {
+        &quot;value&quot;: &quot;CT08&quot;,
+        &quot;label&quot;: &quot;Hãng 08&quot;,
+        &quot;count&quot;: 80
+      },
+      {
+        &quot;value&quot;: &quot;CT99&quot;,
+        &quot;label&quot;: &quot;CT99&quot;,
+        &quot;count&quot;: 0
+      }
+    ],
+    &quot;socket&quot;: [
+      {
+        &quot;value&quot;: &quot;AM4&quot;,
+        &quot;label&quot;: &quot;AM4&quot;,
+        &quot;count&quot;: 234
+      },
+      {
+        &quot;value&quot;: &quot;AM5&quot;,
+        &quot;label&quot;: &quot;AM5&quot;,
+        &quot;count&quot;: 63
+      },
+      {
+        &quot;value&quot;: &quot;LGA 1700&quot;,
+        &quot;label&quot;: &quot;LGA 1700&quot;,
+        &quot;count&quot;: 129
+      }
+    ],
+    &quot;ram_type&quot;: [
+      {
+        &quot;value&quot;: &quot;DDR4&quot;,
+        &quot;label&quot;: &quot;DDR4&quot;,
+        &quot;count&quot;: 175
+      },
+      {
+        &quot;value&quot;: &quot;DDR5&quot;,
+        &quot;label&quot;: &quot;DDR5&quot;,
+        &quot;count&quot;: 192
+      }
+    ],
+    &quot;capacity_gb&quot;: []
+  },
+  &quot;configurations&quot;: [
+    {
+      &quot;configuration&quot;: &quot;baseline&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 3179.0,
+        &quot;docsExaminedMedian&quot;: 3179.0,
+        &quot;keysExaminedMedian&quot;: 3179.0,
+        &quot;executionTimeMillisMedian&quot;: 31.0,
+        &quot;wallMsMedian&quot;: 31.712,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 36.035,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 28,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 29.974,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.054,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 44.058,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 39.631,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.676,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 34,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.369,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 29.29,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.22,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 29.799,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.858,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.037,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.175,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.034,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 35.538,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.748,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 44,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.623,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.647,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 36,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.8,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.568,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;FETCH&quot;,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;IXSCAN&quot;,
+            &quot;keyPattern&quot;: {
+              &quot;category.id&quot;: 1,
+              &quot;price&quot;: 1
+            },
+            &quot;indexName&quot;: &quot;idx_category_price&quot;,
+            &quot;isMultiKey&quot;: false,
+            &quot;multiKeyPaths&quot;: {
+              &quot;category.id&quot;: [],
+              &quot;price&quot;: []
+            },
+            &quot;isUnique&quot;: false,
+            &quot;isSparse&quot;: false,
+            &quot;isPartial&quot;: false,
+            &quot;indexVersion&quot;: 2,
+            &quot;direction&quot;: &quot;forward&quot;,
+            &quot;indexBounds&quot;: {
+              &quot;category.id&quot;: [
+                &quot;[\&quot;LSP02\&quot;, \&quot;LSP02\&quot;]&quot;
+              ],
+              &quot;price&quot;: [
+                &quot;[1750000, 4500000]&quot;
+              ]
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [
+          {
+            &quot;stage&quot;: &quot;$cursor&quot;,
+            &quot;nReturned&quot;: 3179,
+            &quot;executionTimeMillisEstimate&quot;: 6
+          },
+          {
+            &quot;stage&quot;: &quot;$facet&quot;,
+            &quot;nReturned&quot;: 1,
+            &quot;executionTimeMillisEstimate&quot;: 22
+          }
+        ],
+        &quot;facetBranches&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 6
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 192,
+              &quot;executionTimeMillisEstimate&quot;: 6
+            },
+            {
+              &quot;stage&quot;: &quot;$sort&quot;,
+              &quot;nReturned&quot;: 48,
+              &quot;executionTimeMillisEstimate&quot;: 6,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0,
+              &quot;totalDataSizeSortedBytesEstimate&quot;: 41948
+            },
+            {
+              &quot;stage&quot;: &quot;$skip&quot;,
+              &quot;nReturned&quot;: 24,
+              &quot;executionTimeMillisEstimate&quot;: 6
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 24,
+              &quot;executionTimeMillisEstimate&quot;: 6
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 192,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 723,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 8,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 426,
+              &quot;executionTimeMillisEstimate&quot;: 16
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 3,
+              &quot;executionTimeMillisEstimate&quot;: 16,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 367,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 2,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_planner&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 3179.0,
+        &quot;docsExaminedMedian&quot;: 3179.0,
+        &quot;keysExaminedMedian&quot;: 3179.0,
+        &quot;executionTimeMillisMedian&quot;: 30.5,
+        &quot;wallMsMedian&quot;: 32.008,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 30.373,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 33.185,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.142,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 28.076,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.931,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 42.928,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.595,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.063,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 36.327,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 34,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.559,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.852,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 40.789,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 33,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.896,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.758,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.966,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 33,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.456,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 32,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 33.317,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 38,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.878,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.345,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 29.383,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: true,
+          &quot;stage&quot;: &quot;FETCH&quot;,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;IXSCAN&quot;,
+            &quot;keyPattern&quot;: {
+              &quot;category.id&quot;: 1,
+              &quot;price&quot;: 1
+            },
+            &quot;indexName&quot;: &quot;idx_category_price&quot;,
+            &quot;isMultiKey&quot;: false,
+            &quot;multiKeyPaths&quot;: {
+              &quot;category.id&quot;: [],
+              &quot;price&quot;: []
+            },
+            &quot;isUnique&quot;: false,
+            &quot;isSparse&quot;: false,
+            &quot;isPartial&quot;: false,
+            &quot;indexVersion&quot;: 2,
+            &quot;direction&quot;: &quot;forward&quot;,
+            &quot;indexBounds&quot;: {
+              &quot;category.id&quot;: [
+                &quot;[\&quot;LSP02\&quot;, \&quot;LSP02\&quot;]&quot;
+              ],
+              &quot;price&quot;: [
+                &quot;[1750000, 4500000]&quot;
+              ]
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [
+          {
+            &quot;stage&quot;: &quot;$cursor&quot;,
+            &quot;nReturned&quot;: 3179,
+            &quot;executionTimeMillisEstimate&quot;: 7
+          },
+          {
+            &quot;stage&quot;: &quot;$facet&quot;,
+            &quot;nReturned&quot;: 1,
+            &quot;executionTimeMillisEstimate&quot;: 15
+          }
+        ],
+        &quot;facetBranches&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 7
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 192,
+              &quot;executionTimeMillisEstimate&quot;: 7
+            },
+            {
+              &quot;stage&quot;: &quot;$sort&quot;,
+              &quot;nReturned&quot;: 48,
+              &quot;executionTimeMillisEstimate&quot;: 7,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0,
+              &quot;totalDataSizeSortedBytesEstimate&quot;: 41948
+            },
+            {
+              &quot;stage&quot;: &quot;$skip&quot;,
+              &quot;nReturned&quot;: 24,
+              &quot;executionTimeMillisEstimate&quot;: 7
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 24,
+              &quot;executionTimeMillisEstimate&quot;: 7
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 192,
+              &quot;executionTimeMillisEstimate&quot;: 8
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 8,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 8
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 723,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 8,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 426,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 3,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 367,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 2,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_hint&quot;,
+      &quot;hint&quot;: &quot;idx_bench_category_price_sku&quot;,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 3179.0,
+        &quot;docsExaminedMedian&quot;: 3179.0,
+        &quot;keysExaminedMedian&quot;: 3179.0,
+        &quot;executionTimeMillisMedian&quot;: 30.0,
+        &quot;wallMsMedian&quot;: 31.377,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 34.972,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 28,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.829,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 28,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 43.281,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.118,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 32.425,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 33,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 46.72,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.493,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 35,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 33.77,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 39,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 30.186,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 28.407,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 33,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.151,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.604,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 31,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 27.548,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 28,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 28.346,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 33,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 31.15,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 35,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.51,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 29.58,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 27,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 28.51,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 29.27,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 30,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 34.511,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 3179,
+          &quot;docsExamined&quot;: 3179,
+          &quot;keysExamined&quot;: 3179,
+          &quot;executionTimeMillis&quot;: 29,
+          &quot;outerFacetNReturned&quot;: 1
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;FETCH&quot;,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;IXSCAN&quot;,
+            &quot;keyPattern&quot;: {
+              &quot;category.id&quot;: 1,
+              &quot;price&quot;: 1,
+              &quot;sku&quot;: 1
+            },
+            &quot;indexName&quot;: &quot;idx_bench_category_price_sku&quot;,
+            &quot;isMultiKey&quot;: false,
+            &quot;multiKeyPaths&quot;: {
+              &quot;category.id&quot;: [],
+              &quot;price&quot;: [],
+              &quot;sku&quot;: []
+            },
+            &quot;isUnique&quot;: false,
+            &quot;isSparse&quot;: false,
+            &quot;isPartial&quot;: false,
+            &quot;indexVersion&quot;: 2,
+            &quot;direction&quot;: &quot;forward&quot;,
+            &quot;indexBounds&quot;: {
+              &quot;category.id&quot;: [
+                &quot;[\&quot;LSP02\&quot;, \&quot;LSP02\&quot;]&quot;
+              ],
+              &quot;price&quot;: [
+                &quot;[1750000, 4500000]&quot;
+              ],
+              &quot;sku&quot;: [
+                &quot;[MinKey, MaxKey]&quot;
+              ]
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [
+          {
+            &quot;stage&quot;: &quot;$cursor&quot;,
+            &quot;nReturned&quot;: 3179,
+            &quot;executionTimeMillisEstimate&quot;: 9
+          },
+          {
+            &quot;stage&quot;: &quot;$facet&quot;,
+            &quot;nReturned&quot;: 1,
+            &quot;executionTimeMillisEstimate&quot;: 22
+          }
+        ],
+        &quot;facetBranches&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 9
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 192,
+              &quot;executionTimeMillisEstimate&quot;: 9
+            },
+            {
+              &quot;stage&quot;: &quot;$sort&quot;,
+              &quot;nReturned&quot;: 48,
+              &quot;executionTimeMillisEstimate&quot;: 9,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0,
+              &quot;totalDataSizeSortedBytesEstimate&quot;: 41948
+            },
+            {
+              &quot;stage&quot;: &quot;$skip&quot;,
+              &quot;nReturned&quot;: 24,
+              &quot;executionTimeMillisEstimate&quot;: 9
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 24,
+              &quot;executionTimeMillisEstimate&quot;: 9
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 192,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 723,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 8,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 426,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 3,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 367,
+              &quot;executionTimeMillisEstimate&quot;: 13
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 2,
+              &quot;executionTimeMillisEstimate&quot;: 13,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 3179,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ]
+        }
+      }
+    }
+  ]
+}</pre></details></section>
+<section><h2>Facets có text search</h2>
+<p>Khớp 38 · Trả 14 ID · Index thêm idx_bench_category_price_sku</p>
+<div class="table"><table><thead><tr><th>Cấu hình</th><th>Hint</th><th>Index trong winning plan</th><th>nReturned</th><th>Docs examined</th><th>Keys examined</th><th>Explain cursor ms</th><th>Wall ms</th><th>Lượt 0 ms</th><th>Kết quả</th></tr></thead><tbody>
+<tr><td>baseline</td><td>—</td><td>idx_text_name_brand_desc</td><td>577.0</td><td>40232.0</td><td>20116.0</td><td>89.0</td><td>88.303</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_planner</td><td>—</td><td>idx_text_name_brand_desc</td><td>577.0</td><td>40232.0</td><td>20116.0</td><td>87.0</td><td>89.9</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_hint</td><td colspan="9">$text không hỗ trợ hint.</td></tr>
+</tbody></table></div><p>Các cột chỉ số hiển thị trung vị của 20 lượt.</p>
+<details><summary>Query, kết quả và thống kê chi tiết</summary><pre>{
+  &quot;title&quot;: &quot;Facets có text search&quot;,
+  &quot;command&quot;: {
+    &quot;aggregate&quot;: &quot;products&quot;,
+    &quot;pipeline&quot;: [
+      {
+        &quot;$match&quot;: {
+          &quot;category.id&quot;: &quot;LSP02&quot;,
+          &quot;price&quot;: {
+            &quot;$gte&quot;: 1750000,
+            &quot;$lte&quot;: 4500000
+          },
+          &quot;$text&quot;: {
+            &quot;$search&quot;: &quot;Orbit&quot;
+          }
+        }
+      },
+      {
+        &quot;$set&quot;: {
+          &quot;score&quot;: {
+            &quot;$meta&quot;: &quot;textScore&quot;
+          }
+        }
+      },
+      {
+        &quot;$facet&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$sort&quot;: {
+                &quot;score&quot;: -1,
+                &quot;sku&quot;: 1
+              }
+            },
+            {
+              &quot;$skip&quot;: 24
+            },
+            {
+              &quot;$limit&quot;: 24
+            },
+            {
+              &quot;$project&quot;: {
+                &quot;_id&quot;: 0
+              }
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$count&quot;: &quot;value&quot;
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$eq&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$brand.id&quot;
+                        },
+                        &quot;string&quot;
+                      ]
+                    },
+                    {
+                      &quot;$ne&quot;: [
+                        &quot;$brand.id&quot;,
+                        &quot;&quot;
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$brand.id&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$eq&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$specs.socket&quot;
+                        },
+                        &quot;string&quot;
+                      ]
+                    },
+                    {
+                      &quot;$ne&quot;: [
+                        &quot;$specs.socket&quot;,
+                        &quot;&quot;
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$specs.socket&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$eq&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$specs.ram_type&quot;
+                        },
+                        &quot;string&quot;
+                      ]
+                    },
+                    {
+                      &quot;$ne&quot;: [
+                        &quot;$specs.ram_type&quot;,
+                        &quot;&quot;
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$specs.ram_type&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;$match&quot;: {
+                &quot;brand.id&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;CT01&quot;,
+                    &quot;CT02&quot;,
+                    &quot;CT99&quot;
+                  ]
+                },
+                &quot;specs.socket&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;AM5&quot;,
+                    &quot;LGA 1700&quot;
+                  ]
+                },
+                &quot;specs.ram_type&quot;: {
+                  &quot;$in&quot;: [
+                    &quot;DDR5&quot;
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$match&quot;: {
+                &quot;$expr&quot;: {
+                  &quot;$and&quot;: [
+                    {
+                      &quot;$in&quot;: [
+                        {
+                          &quot;$type&quot;: &quot;$specs.capacity_gb&quot;
+                        },
+                        [
+                          &quot;int&quot;,
+                          &quot;long&quot;
+                        ]
+                      ]
+                    },
+                    {
+                      &quot;$gt&quot;: [
+                        &quot;$specs.capacity_gb&quot;,
+                        0
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              &quot;$group&quot;: {
+                &quot;_id&quot;: &quot;$specs.capacity_gb&quot;,
+                &quot;count&quot;: {
+                  &quot;$sum&quot;: 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    &quot;cursor&quot;: {}
+  },
+  &quot;candidateIndex&quot;: &quot;idx_bench_category_price_sku&quot;,
+  &quot;indexesAtBaseline&quot;: [
+    &quot;_id_&quot;,
+    &quot;idx_unique_sku&quot;,
+    &quot;idx_category_price&quot;,
+    &quot;idx_brand&quot;,
+    &quot;idx_text_name_brand_desc&quot;,
+    &quot;idx_wildcard_specs&quot;
+  ],
+  &quot;matchedTotal&quot;: 38,
+  &quot;orderedCount&quot;: 14,
+  &quot;orderedIdsSha256&quot;: &quot;ed8e944246675accfe9c61b7417af8b5a46a704975a1e9cc41c533721c1b0960&quot;,
+  &quot;pageIdsOrFirst24&quot;: [
+    &quot;BENCH-P0055315&quot;,
+    &quot;BENCH-P0058096&quot;,
+    &quot;BENCH-P0060346&quot;,
+    &quot;BENCH-P0062947&quot;,
+    &quot;BENCH-P0067078&quot;,
+    &quot;BENCH-P0067465&quot;,
+    &quot;BENCH-P0069580&quot;,
+    &quot;BENCH-P0073864&quot;,
+    &quot;BENCH-P0076024&quot;,
+    &quot;BENCH-P0078697&quot;,
+    &quot;BENCH-P0089920&quot;,
+    &quot;BENCH-P0093970&quot;,
+    &quot;BENCH-P0096454&quot;,
+    &quot;BENCH-P0098533&quot;
+  ],
+  &quot;facets&quot;: {
+    &quot;brand&quot;: [
+      {
+        &quot;value&quot;: &quot;CT01&quot;,
+        &quot;label&quot;: &quot;Hãng 01&quot;,
+        &quot;count&quot;: 19
+      },
+      {
+        &quot;value&quot;: &quot;CT02&quot;,
+        &quot;label&quot;: &quot;Hãng 02&quot;,
+        &quot;count&quot;: 19
+      },
+      {
+        &quot;value&quot;: &quot;CT03&quot;,
+        &quot;label&quot;: &quot;Hãng 03&quot;,
+        &quot;count&quot;: 15
+      },
+      {
+        &quot;value&quot;: &quot;CT04&quot;,
+        &quot;label&quot;: &quot;Hãng 04&quot;,
+        &quot;count&quot;: 18
+      },
+      {
+        &quot;value&quot;: &quot;CT05&quot;,
+        &quot;label&quot;: &quot;Hãng 05&quot;,
+        &quot;count&quot;: 15
+      },
+      {
+        &quot;value&quot;: &quot;CT06&quot;,
+        &quot;label&quot;: &quot;Hãng 06&quot;,
+        &quot;count&quot;: 15
+      },
+      {
+        &quot;value&quot;: &quot;CT07&quot;,
+        &quot;label&quot;: &quot;Hãng 07&quot;,
+        &quot;count&quot;: 20
+      },
+      {
+        &quot;value&quot;: &quot;CT08&quot;,
+        &quot;label&quot;: &quot;Hãng 08&quot;,
+        &quot;count&quot;: 14
+      },
+      {
+        &quot;value&quot;: &quot;CT99&quot;,
+        &quot;label&quot;: &quot;CT99&quot;,
+        &quot;count&quot;: 0
+      }
+    ],
+    &quot;socket&quot;: [
+      {
+        &quot;value&quot;: &quot;AM4&quot;,
+        &quot;label&quot;: &quot;AM4&quot;,
+        &quot;count&quot;: 39
+      },
+      {
+        &quot;value&quot;: &quot;AM5&quot;,
+        &quot;label&quot;: &quot;AM5&quot;,
+        &quot;count&quot;: 15
+      },
+      {
+        &quot;value&quot;: &quot;LGA 1700&quot;,
+        &quot;label&quot;: &quot;LGA 1700&quot;,
+        &quot;count&quot;: 23
+      }
+    ],
+    &quot;ram_type&quot;: [
+      {
+        &quot;value&quot;: &quot;DDR4&quot;,
+        &quot;label&quot;: &quot;DDR4&quot;,
+        &quot;count&quot;: 31
+      },
+      {
+        &quot;value&quot;: &quot;DDR5&quot;,
+        &quot;label&quot;: &quot;DDR5&quot;,
+        &quot;count&quot;: 38
+      }
+    ],
+    &quot;capacity_gb&quot;: []
+  },
+  &quot;configurations&quot;: [
+    {
+      &quot;configuration&quot;: &quot;baseline&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 577.0,
+        &quot;docsExaminedMedian&quot;: 40232.0,
+        &quot;keysExaminedMedian&quot;: 20116.0,
+        &quot;executionTimeMillisMedian&quot;: 89.0,
+        &quot;wallMsMedian&quot;: 88.303,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 90.366,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 122,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 90.823,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 81,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 85.122,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 86,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 87.255,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 103,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 103.07,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 88,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 98.037,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 81,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 87.134,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 82,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 98.917,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 87,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 88.341,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 90,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 96.053,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 83,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 77.744,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 93,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 84.965,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 99,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 88.152,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 96,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 103.743,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 90,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 86.637,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 85,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 83.673,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 84,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 87.524,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 88,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 99.582,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 100,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 92.209,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 91,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 88.266,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 91,
+          &quot;outerFacetNReturned&quot;: 1
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;FETCH&quot;,
+          &quot;filter&quot;: {
+            &quot;$and&quot;: [
+              {
+                &quot;category.id&quot;: {
+                  &quot;$eq&quot;: &quot;LSP02&quot;
+                }
+              },
+              {
+                &quot;price&quot;: {
+                  &quot;$lte&quot;: 4500000
+                }
+              },
+              {
+                &quot;price&quot;: {
+                  &quot;$gte&quot;: 1750000
+                }
+              }
+            ]
+          },
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;TEXT_MATCH&quot;,
+            &quot;indexPrefix&quot;: {},
+            &quot;indexName&quot;: &quot;idx_text_name_brand_desc&quot;,
+            &quot;parsedTextQuery&quot;: {
+              &quot;terms&quot;: [
+                &quot;orbit&quot;
+              ],
+              &quot;negatedTerms&quot;: [],
+              &quot;phrases&quot;: [],
+              &quot;negatedPhrases&quot;: []
+            },
+            &quot;textIndexVersion&quot;: 3,
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;TEXT_OR&quot;,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;_fts&quot;: &quot;text&quot;,
+                  &quot;_ftsx&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_text_name_brand_desc&quot;,
+                &quot;isMultiKey&quot;: true,
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;backward&quot;,
+                &quot;indexBounds&quot;: {}
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [
+          {
+            &quot;stage&quot;: &quot;$cursor&quot;,
+            &quot;nReturned&quot;: 577,
+            &quot;executionTimeMillisEstimate&quot;: 103
+          },
+          {
+            &quot;stage&quot;: &quot;$set&quot;,
+            &quot;nReturned&quot;: 577,
+            &quot;executionTimeMillisEstimate&quot;: 103
+          },
+          {
+            &quot;stage&quot;: &quot;$facet&quot;,
+            &quot;nReturned&quot;: 1,
+            &quot;executionTimeMillisEstimate&quot;: 116
+          }
+        ],
+        &quot;facetBranches&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 103
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 38,
+              &quot;executionTimeMillisEstimate&quot;: 116
+            },
+            {
+              &quot;stage&quot;: &quot;$sort&quot;,
+              &quot;nReturned&quot;: 38,
+              &quot;executionTimeMillisEstimate&quot;: 116,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0,
+              &quot;totalDataSizeSortedBytesEstimate&quot;: 42595
+            },
+            {
+              &quot;stage&quot;: &quot;$skip&quot;,
+              &quot;nReturned&quot;: 14,
+              &quot;executionTimeMillisEstimate&quot;: 116
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 14,
+              &quot;executionTimeMillisEstimate&quot;: 116
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 38,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 135,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 8,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 77,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 3,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 69,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 2,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_planner&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 577.0,
+        &quot;docsExaminedMedian&quot;: 40232.0,
+        &quot;keysExaminedMedian&quot;: 20116.0,
+        &quot;executionTimeMillisMedian&quot;: 87.0,
+        &quot;wallMsMedian&quot;: 89.9,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 92.444,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 101,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 94.955,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 85,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 88.919,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 90,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 83.379,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 87,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 91.54,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 86,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 94.152,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 92,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 95.738,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 92,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 89.376,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 92,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 87.439,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 90,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 93.907,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 86,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 93.894,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 82,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 84.621,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 92,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 87.608,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 106,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 90.424,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 83,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 64.42,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 85,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 82.395,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 85,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 92.392,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 91,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 107.521,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 87,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 88.749,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 87,
+          &quot;outerFacetNReturned&quot;: 1
+        },
+        {
+          &quot;wallMs&quot;: 86.02,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 577,
+          &quot;docsExamined&quot;: 40232,
+          &quot;keysExamined&quot;: 20116,
+          &quot;executionTimeMillis&quot;: 84,
+          &quot;outerFacetNReturned&quot;: 1
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;FETCH&quot;,
+          &quot;filter&quot;: {
+            &quot;$and&quot;: [
+              {
+                &quot;category.id&quot;: {
+                  &quot;$eq&quot;: &quot;LSP02&quot;
+                }
+              },
+              {
+                &quot;price&quot;: {
+                  &quot;$lte&quot;: 4500000
+                }
+              },
+              {
+                &quot;price&quot;: {
+                  &quot;$gte&quot;: 1750000
+                }
+              }
+            ]
+          },
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;TEXT_MATCH&quot;,
+            &quot;indexPrefix&quot;: {},
+            &quot;indexName&quot;: &quot;idx_text_name_brand_desc&quot;,
+            &quot;parsedTextQuery&quot;: {
+              &quot;terms&quot;: [
+                &quot;orbit&quot;
+              ],
+              &quot;negatedTerms&quot;: [],
+              &quot;phrases&quot;: [],
+              &quot;negatedPhrases&quot;: []
+            },
+            &quot;textIndexVersion&quot;: 3,
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;TEXT_OR&quot;,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;_fts&quot;: &quot;text&quot;,
+                  &quot;_ftsx&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_text_name_brand_desc&quot;,
+                &quot;isMultiKey&quot;: true,
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;backward&quot;,
+                &quot;indexBounds&quot;: {}
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [
+          {
+            &quot;stage&quot;: &quot;$cursor&quot;,
+            &quot;nReturned&quot;: 577,
+            &quot;executionTimeMillisEstimate&quot;: 94
+          },
+          {
+            &quot;stage&quot;: &quot;$set&quot;,
+            &quot;nReturned&quot;: 577,
+            &quot;executionTimeMillisEstimate&quot;: 94
+          },
+          {
+            &quot;stage&quot;: &quot;$facet&quot;,
+            &quot;nReturned&quot;: 1,
+            &quot;executionTimeMillisEstimate&quot;: 97
+          }
+        ],
+        &quot;facetBranches&quot;: {
+          &quot;items&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 94
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 38,
+              &quot;executionTimeMillisEstimate&quot;: 94
+            },
+            {
+              &quot;stage&quot;: &quot;$sort&quot;,
+              &quot;nReturned&quot;: 38,
+              &quot;executionTimeMillisEstimate&quot;: 94,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0,
+              &quot;totalDataSizeSortedBytesEstimate&quot;: 42595
+            },
+            {
+              &quot;stage&quot;: &quot;$skip&quot;,
+              &quot;nReturned&quot;: 14,
+              &quot;executionTimeMillisEstimate&quot;: 94
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 14,
+              &quot;executionTimeMillisEstimate&quot;: 94
+            }
+          ],
+          &quot;total&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 38,
+              &quot;executionTimeMillisEstimate&quot;: 3
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 3,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$project&quot;,
+              &quot;nReturned&quot;: 1,
+              &quot;executionTimeMillisEstimate&quot;: 3
+            }
+          ],
+          &quot;brand&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 135,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 8,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;socket&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 77,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 3,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;ram_type&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 69,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 2,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ],
+          &quot;capacity_gb&quot;: [
+            {
+              &quot;stage&quot;: &quot;$internalFacetTeeConsumer&quot;,
+              &quot;nReturned&quot;: 577,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$match&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0
+            },
+            {
+              &quot;stage&quot;: &quot;$group&quot;,
+              &quot;nReturned&quot;: 0,
+              &quot;executionTimeMillisEstimate&quot;: 0,
+              &quot;usedDisk&quot;: false,
+              &quot;spills&quot;: 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_hint&quot;,
+      &quot;skipped&quot;: &quot;$text không hỗ trợ hint.&quot;
+    }
+  ]
+}</pre></details></section>
+<section><h2>Đơn hàng theo user + ngày (harness)</h2>
+<p>Khớp 845 · Trả 24 ID · Index thêm idx_bench_user_date_code</p>
+<div class="table"><table><thead><tr><th>Cấu hình</th><th>Hint</th><th>Index trong winning plan</th><th>nReturned</th><th>Docs examined</th><th>Keys examined</th><th>Explain cursor ms</th><th>Wall ms</th><th>Lượt 0 ms</th><th>Kết quả</th></tr></thead><tbody>
+<tr><td>baseline</td><td>—</td><td>idx_user_orders</td><td>24.0</td><td>845.0</td><td>845.0</td><td>5.0</td><td>3.288</td><td>0</td><td>Khớp baseline</td></tr>
+<tr><td>after_planner</td><td>—</td><td>idx_bench_user_date_code</td><td>24.0</td><td>0.0</td><td>48.0</td><td>0.0</td><td>0.655</td><td>19</td><td>Khớp baseline</td></tr>
+<tr><td>after_hint</td><td>idx_bench_user_date_code</td><td>idx_bench_user_date_code</td><td>24.0</td><td>0.0</td><td>48.0</td><td>0.0</td><td>0.638</td><td>20</td><td>Khớp baseline</td></tr>
+</tbody></table></div><p>Các cột chỉ số hiển thị trung vị của 20 lượt.</p>
+<details><summary>Query, kết quả và thống kê chi tiết</summary><pre>{
+  &quot;title&quot;: &quot;Đơn hàng theo user + ngày (harness)&quot;,
+  &quot;command&quot;: {
+    &quot;find&quot;: &quot;orders&quot;,
+    &quot;filter&quot;: {
+      &quot;user_id&quot;: &quot;U0000&quot;,
+      &quot;dates.created_at&quot;: {
+        &quot;$gte&quot;: &quot;2026-05-31T00:00:00+00:00&quot;,
+        &quot;$lt&quot;: &quot;2026-07-31T00:00:00+00:00&quot;
+      }
+    },
+    &quot;sort&quot;: {
+      &quot;dates.created_at&quot;: -1,
+      &quot;order_code&quot;: 1
+    },
+    &quot;projection&quot;: {
+      &quot;_id&quot;: 0,
+      &quot;order_code&quot;: 1
+    },
+    &quot;skip&quot;: 24,
+    &quot;limit&quot;: 24
+  },
+  &quot;candidateIndex&quot;: &quot;idx_bench_user_date_code&quot;,
+  &quot;indexesAtBaseline&quot;: [
+    &quot;_id_&quot;,
+    &quot;idx_unique_order_code&quot;,
+    &quot;idx_created_at_desc&quot;,
+    &quot;idx_customer_email&quot;,
+    &quot;idx_user_orders&quot;
+  ],
+  &quot;matchedTotal&quot;: 845,
+  &quot;orderedCount&quot;: 24,
+  &quot;orderedIdsSha256&quot;: &quot;144f10d1bcfebb5e056304d6bc3c6c69d5d6e1f12cdd30ed5ba8fe0be6d888fe&quot;,
+  &quot;pageIdsOrFirst24&quot;: [
+    &quot;BENCH-O0084160&quot;,
+    &quot;BENCH-O0085740&quot;,
+    &quot;BENCH-O0096200&quot;,
+    &quot;BENCH-O0097120&quot;,
+    &quot;BENCH-O0003920&quot;,
+    &quot;BENCH-O0005100&quot;,
+    &quot;BENCH-O0006040&quot;,
+    &quot;BENCH-O0011840&quot;,
+    &quot;BENCH-O0015780&quot;,
+    &quot;BENCH-O0034080&quot;,
+    &quot;BENCH-O0034260&quot;,
+    &quot;BENCH-O0042140&quot;,
+    &quot;BENCH-O0048520&quot;,
+    &quot;BENCH-O0053280&quot;,
+    &quot;BENCH-O0072800&quot;,
+    &quot;BENCH-O0074000&quot;,
+    &quot;BENCH-O0085920&quot;,
+    &quot;BENCH-O0088740&quot;,
+    &quot;BENCH-O0004760&quot;,
+    &quot;BENCH-O0007260&quot;,
+    &quot;BENCH-O0012260&quot;,
+    &quot;BENCH-O0031700&quot;,
+    &quot;BENCH-O0038300&quot;,
+    &quot;BENCH-O0039760&quot;
+  ],
+  &quot;facets&quot;: null,
+  &quot;configurations&quot;: [
+    {
+      &quot;configuration&quot;: &quot;baseline&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 24.0,
+        &quot;docsExaminedMedian&quot;: 845.0,
+        &quot;keysExaminedMedian&quot;: 845.0,
+        &quot;executionTimeMillisMedian&quot;: 5.0,
+        &quot;wallMsMedian&quot;: 3.288,
+        &quot;explainZeroMsRuns&quot;: 0
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 4.083,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 3,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 2.972,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 6,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 5.654,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.529,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.3,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.124,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 4,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 4.496,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.268,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.174,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.574,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.105,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.285,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.277,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 6,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.963,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.292,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.131,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 4.724,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 8,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.406,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.165,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 5,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 3.247,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 845,
+          &quot;keysExamined&quot;: 845,
+          &quot;executionTimeMillis&quot;: 6,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: true,
+          &quot;stage&quot;: &quot;PROJECTION_SIMPLE&quot;,
+          &quot;transformBy&quot;: {
+            &quot;_id&quot;: 0,
+            &quot;order_code&quot;: 1
+          },
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;SKIP&quot;,
+            &quot;skipAmount&quot;: 24,
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;SORT&quot;,
+              &quot;sortPattern&quot;: {
+                &quot;dates.created_at&quot;: -1,
+                &quot;order_code&quot;: 1
+              },
+              &quot;memLimit&quot;: 104857600,
+              &quot;limitAmount&quot;: 48,
+              &quot;type&quot;: &quot;simple&quot;,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;FETCH&quot;,
+                &quot;inputStage&quot;: {
+                  &quot;stage&quot;: &quot;IXSCAN&quot;,
+                  &quot;keyPattern&quot;: {
+                    &quot;user_id&quot;: 1,
+                    &quot;dates.created_at&quot;: -1
+                  },
+                  &quot;indexName&quot;: &quot;idx_user_orders&quot;,
+                  &quot;isMultiKey&quot;: false,
+                  &quot;multiKeyPaths&quot;: {
+                    &quot;user_id&quot;: [],
+                    &quot;dates.created_at&quot;: []
+                  },
+                  &quot;isUnique&quot;: false,
+                  &quot;isSparse&quot;: false,
+                  &quot;isPartial&quot;: false,
+                  &quot;indexVersion&quot;: 2,
+                  &quot;direction&quot;: &quot;forward&quot;,
+                  &quot;indexBounds&quot;: {
+                    &quot;user_id&quot;: [
+                      &quot;[\&quot;U0000\&quot;, \&quot;U0000\&quot;]&quot;
+                    ],
+                    &quot;dates.created_at&quot;: [
+                      &quot;(new Date(1785456000000), new Date(1780185600000)]&quot;
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_planner&quot;,
+      &quot;hint&quot;: null,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 24.0,
+        &quot;docsExaminedMedian&quot;: 0.0,
+        &quot;keysExaminedMedian&quot;: 48.0,
+        &quot;executionTimeMillisMedian&quot;: 0.0,
+        &quot;wallMsMedian&quot;: 0.655,
+        &quot;explainZeroMsRuns&quot;: 19
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 0.642,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.678,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.783,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.751,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.675,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.667,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.644,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.649,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.682,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.791,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.662,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.655,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.635,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.634,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.655,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.637,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.644,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.652,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.642,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.169,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 2,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: true,
+          &quot;stage&quot;: &quot;LIMIT&quot;,
+          &quot;limitAmount&quot;: 24,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;PROJECTION_COVERED&quot;,
+            &quot;transformBy&quot;: {
+              &quot;_id&quot;: 0,
+              &quot;order_code&quot;: 1
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;SKIP&quot;,
+              &quot;skipAmount&quot;: 24,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;user_id&quot;: 1,
+                  &quot;dates.created_at&quot;: -1,
+                  &quot;order_code&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_bench_user_date_code&quot;,
+                &quot;isMultiKey&quot;: false,
+                &quot;multiKeyPaths&quot;: {
+                  &quot;user_id&quot;: [],
+                  &quot;dates.created_at&quot;: [],
+                  &quot;order_code&quot;: []
+                },
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;forward&quot;,
+                &quot;indexBounds&quot;: {
+                  &quot;user_id&quot;: [
+                    &quot;[\&quot;U0000\&quot;, \&quot;U0000\&quot;]&quot;
+                  ],
+                  &quot;dates.created_at&quot;: [
+                    &quot;(new Date(1785456000000), new Date(1780185600000)]&quot;
+                  ],
+                  &quot;order_code&quot;: [
+                    &quot;[MinKey, MaxKey]&quot;
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    },
+    {
+      &quot;configuration&quot;: &quot;after_hint&quot;,
+      &quot;hint&quot;: &quot;idx_bench_user_date_code&quot;,
+      &quot;equalToBaseline&quot;: true,
+      &quot;summary&quot;: {
+        &quot;nReturnedMedian&quot;: 24.0,
+        &quot;docsExaminedMedian&quot;: 0.0,
+        &quot;keysExaminedMedian&quot;: 48.0,
+        &quot;executionTimeMillisMedian&quot;: 0.0,
+        &quot;wallMsMedian&quot;: 0.638,
+        &quot;explainZeroMsRuns&quot;: 20
+      },
+      &quot;samples&quot;: [
+        {
+          &quot;wallMs&quot;: 0.821,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.819,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.683,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.601,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.701,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.619,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.638,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.625,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.614,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.647,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.605,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.597,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 1.771,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.675,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.647,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.615,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.607,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.656,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.62,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        },
+        {
+          &quot;wallMs&quot;: 0.638,
+          &quot;winningPlanIndex&quot;: 0,
+          &quot;nReturned&quot;: 24,
+          &quot;docsExamined&quot;: 0,
+          &quot;keysExamined&quot;: 48,
+          &quot;executionTimeMillis&quot;: 0,
+          &quot;outerFacetNReturned&quot;: null
+        }
+      ],
+      &quot;winningPlans&quot;: [
+        {
+          &quot;isCached&quot;: false,
+          &quot;stage&quot;: &quot;LIMIT&quot;,
+          &quot;limitAmount&quot;: 24,
+          &quot;inputStage&quot;: {
+            &quot;stage&quot;: &quot;PROJECTION_COVERED&quot;,
+            &quot;transformBy&quot;: {
+              &quot;_id&quot;: 0,
+              &quot;order_code&quot;: 1
+            },
+            &quot;inputStage&quot;: {
+              &quot;stage&quot;: &quot;SKIP&quot;,
+              &quot;skipAmount&quot;: 24,
+              &quot;inputStage&quot;: {
+                &quot;stage&quot;: &quot;IXSCAN&quot;,
+                &quot;keyPattern&quot;: {
+                  &quot;user_id&quot;: 1,
+                  &quot;dates.created_at&quot;: -1,
+                  &quot;order_code&quot;: 1
+                },
+                &quot;indexName&quot;: &quot;idx_bench_user_date_code&quot;,
+                &quot;isMultiKey&quot;: false,
+                &quot;multiKeyPaths&quot;: {
+                  &quot;user_id&quot;: [],
+                  &quot;dates.created_at&quot;: [],
+                  &quot;order_code&quot;: []
+                },
+                &quot;isUnique&quot;: false,
+                &quot;isSparse&quot;: false,
+                &quot;isPartial&quot;: false,
+                &quot;indexVersion&quot;: 2,
+                &quot;direction&quot;: &quot;forward&quot;,
+                &quot;indexBounds&quot;: {
+                  &quot;user_id&quot;: [
+                    &quot;[\&quot;U0000\&quot;, \&quot;U0000\&quot;]&quot;
+                  ],
+                  &quot;dates.created_at&quot;: [
+                    &quot;(new Date(1785456000000), new Date(1780185600000)]&quot;
+                  ],
+                  &quot;order_code&quot;: [
+                    &quot;[MinKey, MaxKey]&quot;
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      &quot;firstMeasuredStageStats&quot;: {
+        &quot;stages&quot;: [],
+        &quot;facetBranches&quot;: {}
+      }
+    }
+  ]
+}</pre></details></section>
+<h2>Đề xuất để TV1 đánh giá</h2><ul>
+<li>Đối chiếu hiệu quả specs.$** với chi phí ghi và dung lượng trước khi bổ sung index đặc tả chuyên biệt.</li>
+<li>Thử compound products (category.id ASC, price ASC, sku ASC) cho lọc danh mục và sort giá tăng dần. Rà trùng tiền tố với idx_category_price trước khi quyết định.</li>
+<li>Giữ text index hiện có cho $text. Cân nhắc compound lọc chung cho facets không text dựa theo planner. Đọc thống kê từng nhánh để đánh giá sort và đếm trong $facet.</li>
+<li>Để TV1 đánh giá orders (user_id ASC, dates.created_at DESC, order_code ASC) cùng idx_user_orders sau TV1-05, bao gồm nhánh legacy email.</li>
+</ul>
+<details><summary>Môi trường, dataset và index theo pha</summary><pre>{
+  &quot;environment&quot;: {
+    &quot;mongodb&quot;: &quot;8.0.38&quot;,
+    &quot;pymongo&quot;: &quot;4.20.2&quot;,
+    &quot;python&quot;: &quot;3.14.8&quot;,
+    &quot;system&quot;: &quot;Windows&quot;,
+    &quot;release&quot;: &quot;11&quot;,
+    &quot;logicalCpu&quot;: 16,
+    &quot;deployment&quot;: &quot;Standalone MongoDB trên loopback riêng&quot;
+  },
+  &quot;dataset&quot;: {
+    &quot;seed&quot;: 20261214,
+    &quot;ordersSeed&quot;: 20261215,
+    &quot;products&quot;: 100000,
+    &quot;orders&quot;: 100000,
+    &quot;legacyOrdersWithoutUserId&quot;: 3226,
+    &quot;distribution&quot;: &quot;Sản phẩm chia vòng qua 9 danh mục. Giá theo bậc 50.000 VND để có giá trùng. Khoảng 20% tên có Orbit. Đơn có ngày UTC trong năm 2026 và tập trung một phần vào U0000.&quot;
+  },
+  &quot;baselineIndexes&quot;: {
+    &quot;products&quot;: {
+      &quot;_id_&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;_id&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_unique_sku&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;sku&quot;,
+            1
+          ]
+        ],
+        &quot;unique&quot;: true
+      },
+      &quot;idx_category_price&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;category.id&quot;,
+            1
+          ],
+          [
+            &quot;price&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_brand&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;brand.id&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_text_name_brand_desc&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;_fts&quot;,
+            &quot;text&quot;
+          ],
+          [
+            &quot;_ftsx&quot;,
+            1
+          ]
+        ],
+        &quot;weights&quot;: {
+          &quot;brand.name&quot;: 5,
+          &quot;description&quot;: 1,
+          &quot;name&quot;: 10,
+          &quot;sku&quot;: 10
+        },
+        &quot;default_language&quot;: &quot;none&quot;,
+        &quot;language_override&quot;: &quot;language&quot;,
+        &quot;textIndexVersion&quot;: 3
+      }
+    },
+    &quot;orders&quot;: {
+      &quot;_id_&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;_id&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_unique_order_code&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;order_code&quot;,
+            1
+          ]
+        ],
+        &quot;unique&quot;: true
+      },
+      &quot;idx_created_at_desc&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;dates.created_at&quot;,
+            -1
+          ]
+        ]
+      },
+      &quot;idx_customer_email&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;customer_email&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_user_orders&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;user_id&quot;,
+            1
+          ],
+          [
+            &quot;dates.created_at&quot;,
+            -1
+          ]
+        ]
+      }
+    }
+  },
+  &quot;afterIndexes&quot;: {
+    &quot;products&quot;: {
+      &quot;_id_&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;_id&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_unique_sku&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;sku&quot;,
+            1
+          ]
+        ],
+        &quot;unique&quot;: true
+      },
+      &quot;idx_category_price&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;category.id&quot;,
+            1
+          ],
+          [
+            &quot;price&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_brand&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;brand.id&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_text_name_brand_desc&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;_fts&quot;,
+            &quot;text&quot;
+          ],
+          [
+            &quot;_ftsx&quot;,
+            1
+          ]
+        ],
+        &quot;weights&quot;: {
+          &quot;brand.name&quot;: 5,
+          &quot;description&quot;: 1,
+          &quot;name&quot;: 10,
+          &quot;sku&quot;: 10
+        },
+        &quot;default_language&quot;: &quot;none&quot;,
+        &quot;language_override&quot;: &quot;language&quot;,
+        &quot;textIndexVersion&quot;: 3
+      },
+      &quot;idx_wildcard_specs&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;specs.$**&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_bench_category_price_sku&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;category.id&quot;,
+            1
+          ],
+          [
+            &quot;price&quot;,
+            1
+          ],
+          [
+            &quot;sku&quot;,
+            1
+          ]
+        ]
+      }
+    },
+    &quot;orders&quot;: {
+      &quot;_id_&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;_id&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_unique_order_code&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;order_code&quot;,
+            1
+          ]
+        ],
+        &quot;unique&quot;: true
+      },
+      &quot;idx_created_at_desc&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;dates.created_at&quot;,
+            -1
+          ]
+        ]
+      },
+      &quot;idx_customer_email&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;customer_email&quot;,
+            1
+          ]
+        ]
+      },
+      &quot;idx_user_orders&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;user_id&quot;,
+            1
+          ],
+          [
+            &quot;dates.created_at&quot;,
+            -1
+          ]
+        ]
+      },
+      &quot;idx_bench_user_date_code&quot;: {
+        &quot;v&quot;: 2,
+        &quot;key&quot;: [
+          [
+            &quot;user_id&quot;,
+            1
+          ],
+          [
+            &quot;dates.created_at&quot;,
+            -1
+          ],
+          [
+            &quot;order_code&quot;,
+            1
+          ]
+        ]
+      }
+    }
+  }
+}</pre></details></html>

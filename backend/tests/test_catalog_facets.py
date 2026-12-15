@@ -71,6 +71,7 @@ class CatalogApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_parameters_are_rejected_without_echoing_raw_values(self):
         bad_queries = (
             urlencode({"capacity_gb": "mongodb://private-host"}), "capacity_gb=0", "capacity_gb=1.5",
+            "capacity_gb=16&capacity_gb=&capacity_gb=32", "capacity_gb=16&capacity_gb=32GB",
             "capacity_gb=9223372036854775808", "max_price=inf", "min_price=9&max_price=8",
             "spec.key=%5B1%5D", "limit=101", "skip=-1", "sort=invalid",
         )
@@ -131,6 +132,22 @@ class CatalogMongoTests(unittest.IsolatedAsyncioTestCase):
                     else {"socket": [], "ram_type": ["DDR4", "DDR5"], "capacity_gb": [16, 32], "vram_gb": []}
                 )
                 self.assertEqual(body["spec_options"], expected_options)
+
+    async def test_repeated_empty_string_filters_do_not_change_results(self):
+        unfiltered = "category_id=LSP02&sort=price_asc"
+        combined = (
+            f"{unfiltered}&q=Orbit&min_price=1500000&max_price=1700000&limit=1&skip=1"
+            "&brand_id=CT01&brand_id=CT02&socket=AM5&socket=LGA+1700&ram_type=DDR4&ram_type=DDR5"
+        )
+        cases = (
+            (unfiltered, "&brand_id=&brand_id=&socket=&socket=&ram_type=&ram_type="),
+            (combined, "&brand_id=&brand_id=CT01&socket=&socket=AM5&ram_type=&ram_type=DDR5"),
+        )
+        for query, repeated in cases:
+            with self.subTest(query=query):
+                status, expected = await get_response(query)
+                self.assertEqual(status, 200, expected)
+                self.assertEqual(await get_response(query + repeated), (200, expected))
 
     async def test_default_paging_and_text_order_match_legacy_find(self):
         text = {"$text": {"$search": "Orbit"}}

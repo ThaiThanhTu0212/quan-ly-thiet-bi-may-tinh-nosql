@@ -40,10 +40,9 @@ Trong backend:
 $env:TEST_MONGODB_URI = .\.venv\Scripts\python.exe -c "from app.core.config import settings; print(settings.MONGODB_URI)"
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 Remove-Item Env:\TEST_MONGODB_URI
-.\.venv\Scripts\python.exe scripts\benchmark_indexes.py
 ```
 
-Test tích hợp tạo/xóa database week2_test_ riêng; benchmark dùng week3_benchmark_ riêng. Database user cần quyền trên các database thử nghiệm. Không chạy với tài khoản chỉ có readWrite một database cố định.
+Test tích hợp tự tạo và dọn database thử nghiệm. Tài khoản MongoDB cần quyền tạo và xóa các database này. Benchmark chạy trên một instance cục bộ riêng theo [hướng dẫn tái lập](BAO_CAO_DU_AN.md#tái-lập-kết-quả).
 
 Trong frontend:
 
@@ -107,7 +106,7 @@ Trong mã UI, mỗi lần đổi truy vấn hoặc thử lại tạo một `Abor
 2. Sau khi PR #7 vào `dev`, đồng bộ PR #8 với `dev` và đối chiếu lại diff, nhất là nếu PR #7 được squash. Xác nhận diff còn đúng phần UI dự kiến trước khi merge PR #8.
 3. Sau khi cả hai vào `dev`, chạy lại bộ backend, typecheck/build và các ca Chromium trên đúng commit của `dev`. Smoke test `GET /api/v1/products` với text, giá, nhiều `brand_id`, `limit` và `skip`, xác nhận đủ `items`, `total`, bốn nhóm `facets` và các trường tương thích. Sau đó mở đúng frontend trỏ về API đó và kiểm tra URL, phân trang, bộ lọc và **Thử lại**. Ghi riêng kết quả Atlas khi chạy với database test được cấp quyền.
 
-Tại thời điểm ghi nhận, PR #7 và #8 còn mở. Kiểm tra trên `dev` sau merge và trên Atlas còn chờ.
+Tại thời điểm bàn giao TV2-06, PR #7 và #8 còn mở. Kết quả chạy lại sau khi các PR TV2 được merge có trong [ma trận minh chứng TV2-07](#ma-trận-minh-chứng-tv2-07).
 
 ### Review chéo TV1
 
@@ -133,16 +132,45 @@ Khi TV1 mở PR, review diff theo commit bàn giao rồi chạy các test đơn 
 
 Ba lệnh trên là checklist cho lần review TV1. Chạy thêm test hoặc lệnh migration do PR cung cấp, lưu mã commit, kết quả trước/sau và bằng chứng admin/customer. MongoDB standalone dùng cho TV2-06 chưa xác nhận được hành vi transaction trên replica set.
 
+## Ma trận minh chứng TV2-07
+
+Ngày 15/12/2026, kiểm tra trên `dev` tại [`3355072`](https://github.com/ThaiThanhTu0212/quan-ly-thiet-bi-may-tinh-nosql/commit/33550720780a4da9e5fc31d4e6fe60db5e11e51b), đã tích hợp PR #7–#10. Backend dùng MongoDB replica set 8.0.38 cục bộ và database riêng. Chromium chạy trên build production với 9 sản phẩm fixture và 3 sản phẩm giả lập bổ sung để có trang 2. Ảnh chỉ hiển thị dữ liệu thử nghiệm.
+
+| Hạng mục | Kết quả và bằng chứng |
+| --- | --- |
+| Backend trên `dev` | 75/75 đạt, 0 bỏ qua khi chạy toàn bộ suite với `TEST_MONGODB_URI` trỏ vào replica set cục bộ. Gồm 14 ca fixture facets, retry đơn, rollback và hai khách mua SKU cuối. |
+| Frontend trên `dev` | Typecheck và kiểm tra chọn sản phẩm so sánh đạt. Production build đạt 18/18 trang. |
+| Facets trong Chromium | Chọn nhiều hãng, URL/refresh/Back–Forward và quay về trang đầu khi đổi lọc đều đạt. Hai mainboard khớp tổ hợp hãng, socket và RAM, trong khi lựa chọn DDR4 vẫn được giữ với count 0. [Ảnh desktop](evidence/tv2-07/facets-desktop.png) |
+| Mobile và lỗi mạng | Bộ lọc mở được ở 375px. Phản hồi 200 hoặc 503 đến trễ không ghi đè truy vấn mới. Khi request bị ngắt hoặc nhận 503 giả lập, UI báo lỗi và nút **Thử lại** khôi phục kết quả qua API thật. [Ảnh mobile](evidence/tv2-07/facets-mobile.png) · [Ảnh lỗi và nút Thử lại](evidence/tv2-07/api-retry.png) |
+| Luồng HTTP admin/customer trên `dev` | Customer mua 2 sản phẩm, gửi lại cùng request và nhận cùng mã đơn. Tồn kho **10 → 8 → 10** sau khi mua và hủy, hủy lặp không hoàn kho lần hai. Customer khác không đọc được đơn, customer bị chặn API quản trị. Một đơn COD khác chuyển qua Đang giao → Đã giao, được ghi nhận thanh toán. Doanh thu tổng và doanh thu 12 tháng cộng lại đúng 1.000.000 đồng, lấy từ đơn đã giao. |
+| Benchmark index | Số liệu trước/sau, plan được chọn, chế độ tự chọn và ép index, giới hạn phép đo và chi phí ghi/dung lượng. [Phần hiệu năng](BAO_CAO_DU_AN.md#index-và-phép-đo-executionstats) · [HTML benchmark](index-benchmark.html) |
+| Bàn giao chung với TV1 | Chờ PR TV1 cho nhập/điều chỉnh kho, sổ biến động và migration BSON Date. Sau tích hợp, chạy lại E2E nhập → mua → hủy, đối chiếu movement và mốc Việt Nam, đồng thời đo lại truy vấn lịch sử đơn theo `user_id` và email cũ. Phần này cùng phép kiểm thử Atlas hiện còn chờ. |
+
+Lệnh backend chạy từ `backend` sau khi đặt `TEST_MONGODB_URI` cho replica set thử nghiệm. Lệnh frontend chạy từ `frontend`.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+```powershell
+npm.cmd run test:comparison
+npm.cmd exec --offline -- tsc --noEmit --incremental false
+npm.cmd run build
+```
+
+Phép kiểm tra trực tiếp trong đợt review TV2 phát hiện schema mặc định vẫn nhận CPU có `specs.cores` dạng số lẻ, dù API chặn. Bộ test validator thử schema ứng viên trên collection riêng. Mục này cần được xử lý và kiểm thử lại trên quy trình khởi tạo thật trước khi xác nhận nghiệm thu validator trên dữ liệu chung.
+
 ## Demo bảo vệ khoảng 8 phút
 
-1. Giới thiệu 5 collection và specs đa hình (1 phút).
-2. Customer lọc sản phẩm, thử lệch socket rồi chọn cấu hình phù hợp (1 phút).
-3. Lưu link chia sẻ, thêm giỏ và đặt hàng địa chỉ 3 cấp (1 phút).
-4. Trên Atlas mở order snapshot, đối chiếu giá và kho (1 phút).
-5. Admin thêm/sửa specs linh kiện thử nghiệm (1 phút).
-6. Chuyển đơn sang Đang giao rồi Đã giao; mở dashboard xem doanh thu (1 phút).
-7. Hủy một đơn khác để minh họa hoàn kho một lần (1 phút).
-8. Mở kết quả executionStats trước/sau index và giải thích embedding/referencing (1 phút).
+Chuẩn bị hai phiên đăng nhập riêng cho admin và customer, một SKU thử nghiệm tồn 10, cùng [báo cáo benchmark](index-benchmark.html) để sẵn ở phần **Danh mục + khoảng giá + sort**. Dùng MongoDB replica set hoặc Atlas thử nghiệm cho luồng mua/hủy.
+
+| Thời lượng | Người trình bày | Thao tác và bằng chứng |
+| --- | --- | --- |
+| 1 phút | TV1 | Mở mẫu `products.specs`, `users.cart` và `orders.items`. Giải thích embedding, tham chiếu SKU và snapshot giữ tên/giá sau khi đặt hàng. |
+| 2 phút | TV2 | Mở `/products`, chọn hai hãng và thêm socket hoặc RAM. Giải thích OR trong cùng nhóm, AND giữa các nhóm và cách một bucket được đếm. Dùng URL, tải lại và chuyển trang để minh họa trạng thái được giữ hoặc đặt lại khi đổi lọc. |
+| 1 phút 30 giây | TV1 | Tạo đơn mua 2 sản phẩm, đối chiếu snapshot và tồn từ 10 còn 8. Gửi lại cùng `request_id`, rồi hủy hai lần. Đối chiếu cùng mã đơn và tồn về 10 đúng một lần. |
+| 1 phút 30 giây | TV1 | Mở quản trị đơn hàng. Cho đơn COD khác qua Đang giao → Đã giao rồi đối chiếu doanh thu, đơn hủy không được tính. Khi PR kho và ngày đã tích hợp, đối chiếu thêm movement nhập/mua/hủy và giao điểm đổi tháng theo giờ Việt Nam. |
+| 2 phút | TV2 | Mở HTML hoặc JSON và đối chiếu category/price trước–sau. Cùng trả 24 SKU, document đọc từ 3.179 xuống 0 và khóa đọc từ 3.179 xuống 48. Chỉ ra `FETCH` và `SORT` ở plan cũ, `PROJECTION_COVERED` ở plan mới. Giải thích vì sao planner có thể không chọn wildcard và vì sao facets chưa giảm lượt đọc document. |
 
 ## Bàn giao Git
 

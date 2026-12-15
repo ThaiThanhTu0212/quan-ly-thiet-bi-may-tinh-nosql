@@ -270,11 +270,26 @@ API chính: `/api/v1/admin/products`, `/api/v1/admin/orders`, `/api/v1/admin/ord
 
 Sau khi cập nhật source, chạy `npm install` trong frontend để cài Recharts. Khởi động lại backend trước khi dùng API mới.
 
+### Bộ lọc danh mục
+
+Trang `/products` lưu bộ lọc, sắp xếp và phân trang trong URL để có thể chia sẻ hoặc mở lại. API `GET /api/v1/products` giữ `items` và `total`, đồng thời trả số lượng trong bốn nhóm `facets`: hãng, socket, chuẩn RAM và dung lượng. Gửi lặp tham số để chọn nhiều giá trị, ví dụ `brand_id=CT01&brand_id=CT02`. Cùng nhóm dùng OR, khác nhóm dùng AND. Khi đổi bộ lọc, giao diện quay về trang đầu. Xem [hợp đồng API và fixture](docs/API_FACETS.md) cùng [ảnh demo](docs/KIEM_THU_VA_DEMO.md#ma-trận-minh-chứng-tv2-07).
+
+### Benchmark index
+
+Dùng một MongoDB standalone cục bộ riêng trên loopback với cổng khác `27017`. Ví dụ, sau khi khởi động instance thử nghiệm trên cổng `27028`, chạy từ `backend` bằng PowerShell:
+
+```powershell
+$env:BENCHMARK_MONGODB_URI = 'mongodb://127.0.0.1:27028'
+.\.venv\Scripts\python.exe scripts\benchmark_indexes.py
+Remove-Item Env:\BENCHMARK_MONGODB_URI
+```
+
+Mặc định, công cụ đo trên 100.000 sản phẩm và 100.000 đơn tổng hợp, rồi ghi lại [JSON](docs/index-benchmark.json) và [HTML](docs/index-benchmark.html). Dùng `--output-dir` để lưu lần chạy riêng. Xem [cách đọc plan và tái lập phép đo](docs/BAO_CAO_DU_AN.md#index-và-phép-đo-executionstats).
+
 Tài liệu đi kèm:
 
 - [Báo cáo thiết kế](docs/BAO_CAO_DU_AN.md)
 - [Ma trận kiểm thử và demo](docs/KIEM_THU_VA_DEMO.md)
-- Công cụ benchmark: `backend/scripts/benchmark_indexes.py`. Chạy từ backend bằng `.\.venv\Scripts\python.exe scripts\benchmark_indexes.py`; kết quả thực tế xuất vào `docs/index-benchmark.json` và `docs/index-benchmark.html`. Công cụ chỉ dùng database thử nghiệm riêng.
 
 Không tự merge dev vào main trước khi review và nghiệm thu Atlas.
 

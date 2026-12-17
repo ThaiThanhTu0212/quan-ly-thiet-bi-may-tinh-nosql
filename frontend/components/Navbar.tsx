@@ -8,6 +8,8 @@ import { useSession } from '@/components/SessionProvider';
 import CategorySidebar from '@/components/CategorySidebar';
 import { useCart } from '@/components/CartProvider';
 import { useComparison } from '@/components/ComparisonProvider';
+import ThemeToggle from '@/components/ThemeToggle';
+import motion from './StoreMotion.module.css';
 
 const links = [
   { href: '/products', label: 'Linh kiện PC' },
@@ -18,7 +20,7 @@ const links = [
 ];
 
 export default function Navbar() {
-  const { cart } = useCart();
+  const { cart, addVersion } = useCart();
   const comparison=useComparison();
   const pathname = usePathname();
   const { user, pending, logout } = useSession();
@@ -43,12 +45,15 @@ export default function Navbar() {
           <Cpu className="rounded-lg bg-sky-600 p-1.5 text-white" size={34} />
           PC Builder
         </Link>
-        <button type="button" aria-expanded={open} aria-controls="store-navigation" aria-label={open ? 'Đóng menu' : 'Mở menu'}
-          onClick={() => setOpen(!open)} className="rounded-lg p-2 hover:bg-slate-800 xl:hidden">
-          {open ? <X size={22} /> : <Menu size={22} />}
-        </button>
+        <div className="ml-auto flex items-center gap-2 xl:order-last xl:ml-0">
+          <ThemeToggle />
+          <button type="button" aria-expanded={open} aria-controls="store-navigation" aria-label={open ? 'Đóng menu' : 'Mở menu'}
+            onClick={() => setOpen(!open)} className="rounded-lg p-2 hover:bg-slate-800 xl:hidden">
+            {open ? <X size={22} /> : <Menu size={22} />}
+          </button>
+        </div>
         <nav id="store-navigation" aria-label="Điều hướng chính"
-          className={`${open ? 'flex' : 'hidden'} w-full flex-col gap-1 pb-3 text-sm xl:flex xl:w-auto xl:flex-row xl:items-center xl:pb-0`}>
+          className={`${open ? 'flex' : 'hidden'} w-full flex-col gap-1 pb-3 text-sm xl:ml-auto xl:flex xl:w-auto xl:flex-row xl:items-center xl:pb-0`}>
           <CategorySidebar onNavigate={() => setOpen(false)} />
           {items.map(({ href, label }) => (
             <Link key={href} href={href} onClick={() => setOpen(false)}
@@ -56,7 +61,8 @@ export default function Navbar() {
               className={`rounded-lg px-3 py-2 hover:bg-slate-800 ${pathname === href ? 'bg-slate-800 text-sky-300' : 'text-slate-200'}`}>
               {label}
               {href === '/compare' && comparison.items.length>0 && <span className="ml-1 text-sky-300">({comparison.items.length})</span>}
-              {href === '/cart' && cart.items.length > 0 && <span className="ml-1 text-sky-300">({cart.items.reduce((sum, item) => sum + item.quantity, 0)})</span>}
+              {href === '/cart' && cart.items.length > 0 && <span key={addVersion}
+                className={'ml-1 text-sky-300 ' + (addVersion ? motion.cartPulse : '')}>({cart.items.reduce((sum, item) => sum + item.quantity, 0)})</span>}
             </Link>
           ))}
           {!pending && (user ? (

@@ -1,0 +1,53 @@
+.toggle {
+  display: grid;
+  width: 2.45rem;
+  height: 2.45rem;
+  flex: none;
+  place-items: center;
+  border: 1px solid #535673;
+  border-radius: 50%;
+  color: #fbd388;
+  background: #22243b;
+  transition: border-color .25s, background-color .25s;
+}
+
+.toggle:hover, .toggle:focus-visible {
+  border-color: currentColor;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.icons { display: grid; place-items: center; }
+
+.icons svg {
+  grid-area: 1 / 1;
+  transition: opacity .25s, transform .35s cubic-bezier(.2, .8, .25, 1);
+}
+
+.moon {
+  opacity: 0;
+  transform: scale(.4) rotate(-70deg);
+}
+
+:global(html[data-theme='light']) .toggle {
+  border-color: #c5c6e0;
+  color: #5238aa;
+  background: #f3efff;
+}
+
+:global(html[data-theme='light']) .sun {
+  opacity: 0;
+  transform: scale(.4) rotate(75deg);
+}
+
+:global(html[data-theme='light']) .moon {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle, .icons svg { transition: none; }
+}

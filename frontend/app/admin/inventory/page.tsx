@@ -95,7 +95,10 @@ function InventoryContent() {
     setPending(null); setError(''); setReason('');
   }
   return <div className="space-y-6">
-    <header><h1 className="text-3xl font-bold">Quản lý kho</h1><p className="mt-2 text-slate-400">Nhập hàng và điều chỉnh có lý do. Lịch sử giữ nguyên sau khi ghi nhận.</p></header>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div><h1 className="text-3xl font-bold">Quản lý kho</h1><p className="mt-2 text-slate-400">Nhập hàng và điều chỉnh có lý do. Lịch sử giữ nguyên sau khi ghi nhận.</p></div>
+      <Link href="/admin/inventory/audit" className="rounded-lg border border-slate-700 px-4 py-2 text-sky-300 hover:bg-slate-800">Đối soát tồn kho</Link>
+    </header>
     <AdminFeedback error={error} notice={notice} clear={() => setNotice('')} />
     <section className="rounded-xl border border-slate-700 bg-slate-900 p-5">
       <h2 className="mb-3 text-xl font-semibold">Chọn linh kiện</h2>

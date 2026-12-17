@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { authRequest, type User } from '@/lib/api';
+import { ApiError, authRequest, type User } from '@/lib/api';
 
 interface Session {
   user: User | null;
@@ -27,7 +27,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function login(username: string, password: string) {
-    const { user: current } = await authRequest<{ user: User }>('login?cookie_only=true', { username, password });
+    await authRequest<{ user: User }>('login?cookie_only=true', { username, password });
+    let current: User;
+    try {
+      current = await authRequest<User>('me');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        throw new Error('Không lưu được phiên đăng nhập. Kiểm tra cookie của website và dùng cùng một địa chỉ khi mở web.');
+      }
+      throw error;
+    }
     setUser(current);
     return current;
   }

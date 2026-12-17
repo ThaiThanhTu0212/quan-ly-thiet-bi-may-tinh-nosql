@@ -4,12 +4,14 @@ from bson.codec_options import CodecOptions
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pymongo.errors import OperationFailure
 from app.database.connection import get_database
 from app.models.inventory import (InventoryMovement, ReceiptRequest, AdjustmentRequest,
-                                  InventoryResult, InventoryHistory)
+                                  InventoryResult, InventoryHistory, InventoryAuditResult, InventoryAuditStatus)
 from app.models.user import UserResponse
 from app.routers.auth import require_admin, check_origin
-from app.services.inventory import apply_manual_movement
+from app.services.inventory import apply_manual_movement, movement_history_pipeline
+from app.services.inventory_audit import read_inventory_audit
 
 router = APIRouter(prefix='/admin/inventory', tags=['Inventory'],
                    dependencies=[Depends(require_admin), Depends(check_origin)])
@@ -56,10 +58,22 @@ async def history(
         query['created_at'] = dates
     # A single pipeline returns count/page from the same aggregation input.
     ledger = get_database().inventory_movements.with_options(codec_options=CodecOptions(tz_aware=True))
-    rows = await ledger.aggregate([
-        {'$match': query}, {'$sort': {'created_at': -1, 'movement_id': 1}},
-        {'$facet': {'items': [{'$skip': skip}, {'$limit': limit}, {'$project': {'_id': 0}}],
-                    'count': [{'$count': 'total'}]}},
-    ]).to_list(1)
+    rows = await ledger.aggregate(movement_history_pipeline(query, skip, limit)).to_list(1)
     row = rows[0] if rows else {'items': [], 'count': []}
     return {'items': row['items'], 'total': row['count'][0]['total'] if row['count'] else 0}
+
+
+@router.get('/audit', response_model=InventoryAuditResult)
+async def audit(
+    sku: str | None = Query(None, min_length=1, max_length=64, pattern=r'^[a-zA-Z0-9_-]+$'),
+    status: InventoryAuditStatus | None = None,
+    limit: int = Query(20, ge=1, le=100), skip: int = Query(0, ge=0),
+):
+    try:
+        return await read_inventory_audit(get_database(), sku, status, skip, limit)
+    except OperationFailure as error:
+        if error.code in (20, 72, 303):
+            raise HTTPException(503, 'Đối soát kho cần MongoDB Atlas hoặc replica set hỗ trợ snapshot.') from None
+        if error.code == 50:
+            raise HTTPException(503, 'Đối soát quá thời gian. Hãy lọc theo SKU và thử lại.') from None
+        raise

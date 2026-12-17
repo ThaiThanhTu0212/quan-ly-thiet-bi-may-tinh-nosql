@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
+import ProductCardSkeleton from '@/components/ProductCardSkeleton';
 import type { CatalogListResponse } from '@/lib/api';
 import {
   BOUND_PARAMS, CATALOG_PARAMS, CATALOG_SORTS, FACET_GROUPS, PAGE_SIZE,
@@ -321,7 +322,7 @@ export default function ProductCatalog() {
             </div>
           ) : loading ? (
             <div aria-hidden="true" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-64 animate-pulse rounded-xl bg-slate-900" />)}
+              {Array.from({ length: 6 }, (_, index) => <ProductCardSkeleton key={index} />)}
             </div>
           ) : result?.items.length ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

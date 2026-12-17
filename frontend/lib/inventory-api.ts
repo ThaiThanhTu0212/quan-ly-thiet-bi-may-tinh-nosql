@@ -28,6 +28,34 @@ export function getInventoryProducts(q: string, skip: number, signal?: AbortSign
   return apiRequest<{ items: Product[]; total: number }>('/admin/products?' + new URLSearchParams({ q, skip: String(skip), limit: '10' }), { signal });
 }
 
+export type InventoryAuditStatus = 'matched' | 'mismatch' | 'untracked' | 'invalid';
+
+interface InventoryAuditItem {
+  sku: string;
+  name: string;
+  baseline_at: string | null;
+  current_stock: number | null;
+  expected_stock: number | null;
+  difference: number | null;
+  status: InventoryAuditStatus;
+}
+
+export interface InventoryAuditResult {
+  items: InventoryAuditItem[];
+  total: number;
+  summary: Record<InventoryAuditStatus, number>;
+}
+
+export function getInventoryAudit(
+  filters: { sku: string; status: InventoryAuditStatus | ''; skip: number; limit: number },
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({ skip: String(filters.skip), limit: String(filters.limit) });
+  if (filters.sku) query.set('sku', filters.sku);
+  if (filters.status) query.set('status', filters.status);
+  return apiRequest<InventoryAuditResult>('/admin/inventory/audit?' + query, { signal });
+}
+
 export function isManualOperation(value: unknown): value is ManualOperation {
   if (!value || typeof value !== 'object') return false;
   const v = value as ManualOperation;

@@ -6,10 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from pymongo.errors import ConnectionFailure
+from pymongo.errors import ConfigurationError, ConnectionFailure, OperationFailure
 
 from app.core.config import settings
-from app.database.connection import connect_to_mongo, close_mongo_connection
+from app.database.connection import connect_to_mongo, close_mongo_connection, get_database
 from app.routers import auth, cart, products, pc_builder, orders, analytics, locations, admin, account, inventory
 from app.services.images import UPLOAD_DIR
 
@@ -54,6 +54,13 @@ async def database_unavailable(_request: Request, _error: ConnectionFailure):
     return JSONResponse(status_code=503, content={"detail": "MongoDB chưa sẵn sàng. Vui lòng thử lại."})
 
 
+@app.exception_handler(ConfigurationError)
+async def database_configuration_error(_request: Request, _error: ConfigurationError):
+    return JSONResponse(status_code=503, content={
+        "detail": "Không thể kết nối MongoDB. Kiểm tra MONGODB_URI và DNS của cụm Atlas."
+    })
+
+
 @app.exception_handler(RequestValidationError)
 async def invalid_request(_request: Request, error: RequestValidationError):
     if "/auth/" not in _request.url.path:
@@ -85,3 +92,14 @@ async def root():
 @app.get("/api/health")
 async def health_check():
     return {"status": "ok", "app": settings.PROJECT_NAME, "version": settings.VERSION}
+
+
+@app.get("/api/health/db")
+async def database_health_check():
+    try:
+        await get_database().command("ping")
+    except OperationFailure:
+        return JSONResponse(status_code=503, content={
+            "detail": "MongoDB từ chối kết nối. Kiểm tra tài khoản database và quyền truy cập."
+        })
+    return {"status": "ok", "database": "connected"}

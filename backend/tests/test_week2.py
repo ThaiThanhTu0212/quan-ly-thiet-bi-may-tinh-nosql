@@ -179,6 +179,21 @@ class MongoDBFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(isinstance(item, dict) for item in results), 1)
         self.assertEqual((await self.db.products.find_one({"sku": "SP01"}))["stock"], 0)
         self.assertEqual(await self.db.orders.count_documents({}), 1)
+        winner = next(item for item in results if isinstance(item, dict))
+        loser = next(item for item in results if not isinstance(item, dict))
+        self.assertIsInstance(loser, HTTPException)
+        self.assertEqual(loser.status_code, 409)
+        code = winner['order_code']
+        sale = {'sku': 'SP01', 'order_code': code, 'movement_type': 'sale'}
+        self.assertEqual(await self.db.inventory_movements.count_documents(sale), 1)
+        winning_buyer = self.buyer if isinstance(results[0], dict) else second
+        request_id = 'checkout-first' if isinstance(results[0], dict) else 'checkout-second'
+        retry = await orders.create_order(self.payload(request_id), winning_buyer)
+        self.assertEqual(retry['order_code'], code)
+        self.assertEqual(await self.db.inventory_movements.count_documents(sale), 1)
+        await asyncio.gather(orders.cancel_my_order(code, winning_buyer), orders.cancel_my_order(code, winning_buyer))
+        self.assertEqual((await self.db.products.find_one({'sku': 'SP01'}))['stock'], 1)
+        self.assertEqual(await self.db.inventory_movements.count_documents({**sale, 'movement_type': 'cancellation'}), 1)
 
     async def test_other_customer_cannot_read_order(self):
         order = await orders.create_order(self.payload(), self.buyer)

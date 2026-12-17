@@ -71,7 +71,7 @@ async def create_order(payload: OrderCreateRequest, user: UserResponse = Depends
         if payload.expected_total is not None and total != payload.expected_total:
             raise HTTPException(409, "Giá linh kiện đã thay đổi. Vui lòng tải lại giỏ hàng trước khi đặt.")
         for item in snapshots:
-            await ensure_opening_balance(db, product_map[item['sku']], session)
+            baseline_at = await ensure_opening_balance(db, product_map[item['sku']], session)
             result = await db.products.update_one(
                 {"sku": item["sku"], "stock": {"$gte": item["quantity"]}},
                 {"$inc": {"stock": -item["quantity"]}}, session=session,
@@ -79,7 +79,7 @@ async def create_order(payload: OrderCreateRequest, user: UserResponse = Depends
             if result.modified_count != 1:
                 raise HTTPException(409, f"Linh kiện {item['sku']} vừa hết hàng.")
             await record_order_movement(db, sku=item['sku'], quantity=item['quantity'], kind='sale',
-                                        order_code=order_code, actor_id=user.id, session=session)
+                                        order_code=order_code, actor_id=user.id, session=session, baseline_at=baseline_at)
         now = datetime.now(timezone.utc)
         order = {
             **identity, "schema_version": 2, "inventory_ledger_version": 1, "order_code": order_code, "customer_email": user.email,
@@ -148,7 +148,7 @@ async def restore_order_stock(db, order, code, actor_id, session):
         stock = product.get('stock')
         if type(stock) is not int or not 0 <= stock <= MAX_QUANTITY:
             raise HTTPException(409, f'Tồn kho SKU {sku} không hợp lệ; cần kiểm tra dữ liệu.')
-        await ensure_opening_balance(db, product, session)
+        baseline_at = await ensure_opening_balance(db, product, session)
         if product['stock'] + quantity > MAX_QUANTITY:
             raise HTTPException(409, 'Hoàn kho vượt giới hạn số lượng.')
         result = await db.products.update_one(
@@ -156,7 +156,8 @@ async def restore_order_stock(db, order, code, actor_id, session):
         if result.modified_count != 1:
             raise HTTPException(409, 'Tồn kho vừa thay đổi khi hoàn hàng.')
         await record_order_movement(db, sku=sku, quantity=quantity, kind='cancellation', order_code=code,
-                                    actor_id=actor_id, session=session, legacy=order.get('inventory_ledger_version') != 1)
+                                    actor_id=actor_id, session=session, legacy=order.get('inventory_ledger_version') != 1,
+                                    baseline_at=baseline_at)
 
 
 @router.patch("/{order_code}/status")

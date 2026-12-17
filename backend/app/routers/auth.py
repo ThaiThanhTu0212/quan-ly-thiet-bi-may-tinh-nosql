@@ -78,14 +78,17 @@ async def login(data: LoginRequest, response: Response, cookie_only: bool = Fals
     identity = data.username.strip().lower()
     field = "email" if "@" in identity else "username"
     user = await get_database().users.find_one({field: identity})
+    password_hash = user.get("password_hash") if user else None
     try:
-        verified = bool(user and await run_in_threadpool(
-            bcrypt.checkpw, data.password.encode(), user.get("password_hash", "").encode()
+        verified = bool(user and user.get("role") in {"admin", "customer"} and
+                        isinstance(password_hash, str) and await run_in_threadpool(
+            bcrypt.checkpw, data.password.encode(), password_hash.encode()
         ))
     except ValueError:
         verified = False
     if not verified:
         raise HTTPException(401, "Tên đăng nhập hoặc mật khẩu không đúng.")
+    current_user = public_user(user)
     lifetime = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = jwt.encode(
         {"sub": str(user["_id"]), "exp": datetime.now(timezone.utc) + lifetime},
@@ -95,7 +98,6 @@ async def login(data: LoginRequest, response: Response, cookie_only: bool = Fals
     response.headers["Cache-Control"] = "no-store"
     response.set_cookie(COOKIE_NAME, token, max_age=int(lifetime.total_seconds()),
                         httponly=True, secure=settings.AUTH_COOKIE_SECURE, samesite="lax")
-    current_user = public_user(user)
     if cookie_only:
         return TokenResponse(user=current_user)
     return TokenResponse(access_token=token, token_type="bearer", user=current_user)

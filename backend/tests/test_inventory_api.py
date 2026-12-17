@@ -152,7 +152,7 @@ class InventoryServiceTests(unittest.TestCase):
 
 class InventoryRouteContractTests(unittest.TestCase):
     def test_all_routes_have_admin_and_origin_dependencies(self):
-        self.assertEqual(len(inventory.router.routes), 3)
+        self.assertIn('/admin/inventory/audit', {route.path for route in inventory.router.routes})
         for route in inventory.router.routes:
             calls = {d.call for d in route.dependant.dependencies}
             self.assertTrue({require_admin, check_origin} <= calls)
@@ -210,8 +210,10 @@ class InventoryApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_auth_and_origin(self):
         self.assertEqual((await self.client.get('/api/v1/admin/inventory/movements')).status_code, 401)
+        self.assertEqual((await self.client.get('/api/v1/admin/inventory/audit')).status_code, 401)
         app.dependency_overrides[require_user] = lambda: self.admin.model_copy(update={'role': 'customer'})
         self.assertEqual((await self.client.get('/api/v1/admin/inventory/movements')).status_code, 403)
+        self.assertEqual((await self.client.get('/api/v1/admin/inventory/audit')).status_code, 403)
         app.dependency_overrides[require_user] = lambda: self.admin
         self.assertEqual((await self.client.post('/api/v1/admin/inventory/receipts',
                          headers={'Origin': 'https://invalid.example'}, json={})).status_code, 403)
@@ -278,7 +280,8 @@ class AsgiClient:
         async def send(message): sent.append(message)
         await asyncio.wait_for(app(scope, receive, send), timeout=5)
         data = b''.join(m.get('body', b'') for m in sent if m['type'] == 'http.response.body')
-        return SimpleNamespace(status_code=next(m['status'] for m in sent if m['type'] == 'http.response.start'),
+        start = next(m for m in sent if m['type'] == 'http.response.start')
+        return SimpleNamespace(status_code=start['status'], headers=dict(start['headers']),
                                text=data.decode(), json=lambda: json_module.loads(data))
 
 

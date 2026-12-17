@@ -3,8 +3,69 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: dark;
   --background: #0f172a;
   --foreground: #f8fafc;
+  --scrollbar-track: #1e293b;
+  --scrollbar-thumb: #475569;
+  --scrollbar-thumb-hover: #64748b;
+  --chart-grid: #334155;
+  --chart-axis: #94a3b8;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --background: #f6f7fb;
+  --foreground: #172033;
+  --scrollbar-track: #e7eaf3;
+  --scrollbar-thumb: #b3bbd0;
+  --scrollbar-thumb-hover: #8893ab;
+  --chart-grid: #d4dceb;
+  --chart-axis: #516078;
+  --palette-slate-100: 23 32 51;
+  --palette-slate-200: 38 51 73;
+  --palette-slate-300: 52 65 88;
+  --palette-slate-400: 76 89 112;
+  --palette-slate-500: 94 107 129;
+  --palette-slate-600: 102 114 138;
+  --palette-slate-700: 196 204 222;
+  --palette-slate-800: 223 228 240;
+  --palette-slate-900: 255 255 255;
+  --palette-slate-950: 246 247 251;
+  --palette-sky-100: 12 74 110;
+  --palette-sky-200: 12 74 110;
+  --palette-sky-300: 7 89 133;
+  --palette-sky-400: 3 105 161;
+  --palette-sky-500: 10 108 160;
+  --palette-sky-600: 3 105 161;
+  --palette-sky-800: 155 202 229;
+  --palette-sky-900: 214 237 253;
+  --palette-sky-950: 223 242 255;
+  --palette-rose-300: 159 18 57;
+  --palette-rose-400: 166 23 60;
+  --palette-rose-800: 229 160 176;
+  --palette-rose-900: 239 180 195;
+  --palette-rose-950: 255 228 234;
+  --palette-emerald-300: 4 100 73;
+  --palette-emerald-400: 4 108 80;
+  --palette-emerald-800: 144 204 180;
+  --palette-emerald-900: 163 218 196;
+  --palette-emerald-950: 219 250 234;
+  --palette-amber-200: 120 53 15;
+  --palette-amber-300: 132 62 14;
+  --palette-amber-400: 132 62 14;
+  --palette-amber-800: 224 186 129;
+  --palette-amber-900: 232 203 149;
+  --palette-amber-950: 255 241 204;
+}
+
+[data-theme='light'] .text-white,
+[data-theme='light'] .hover\:text-white:hover {
+  color: var(--foreground);
+}
+
+[data-theme='light'] .bg-sky-600 {
+  color: #fff;
 }
 
 body {
@@ -20,12 +81,27 @@ body {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #1e293b;
+  background: var(--scrollbar-track);
 }
 ::-webkit-scrollbar-thumb {
-  background: #475569;
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #64748b;
+  background: var(--scrollbar-thumb-hover);
+}
+
+html[data-theme-transition]::view-transition-old(root),
+html[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+html[data-theme-transition]::view-transition-new(root) {
+  animation: theme-circle .48s cubic-bezier(.2, .8, .25, 1) both;
+}
+
+@keyframes theme-circle {
+  from { clip-path: circle(0 at var(--theme-x) var(--theme-y)); }
+  to { clip-path: circle(var(--theme-radius) at var(--theme-x) var(--theme-y)); }
 }

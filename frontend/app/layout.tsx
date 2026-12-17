@@ -8,6 +8,7 @@ import { SessionProvider } from '@/components/SessionProvider';
 import { ProductModalProvider } from '@/components/ProductModalProvider';
 import { CartProvider } from '@/components/CartProvider';
 import { ComparisonProvider } from '@/components/ComparisonProvider';
+import { THEME_BOOTSTRAP } from '@/lib/theme';
 
 export const metadata: Metadata = {
   title: 'PC Builder Store - NoSQL MongoDB Project',
@@ -20,7 +21,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="vi" className="dark">
+    <html lang="vi" className="dark" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
+      </head>
       <body className="bg-slate-950 text-slate-100 flex flex-col min-h-screen">
         <SessionProvider>
           <CartProvider>

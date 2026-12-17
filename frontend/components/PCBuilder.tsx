@@ -7,15 +7,13 @@ import { checkPCCompatibility, getBuildRecommendations, type BuildRecommendation
 import { useCart } from '@/components/CartProvider';
 import { useSession } from '@/components/SessionProvider';
 import CompatibilityBanner from '@/components/CompatibilityBanner';
+import AnimatedBuildTotal from '@/components/AnimatedBuildTotal';
+import { buildSlots as slots } from '@/lib/build-slots';
+import motion from './StoreMotion.module.css';
 
-const slots = [
-  ['cpu', 'LSP01', 'CPU'], ['mainboard', 'LSP02', 'Mainboard'], ['ram', 'LSP03', 'RAM'],
-  ['gpu', 'LSP05', 'Card đồ họa'], ['storage', 'LSP04', 'Ổ cứng SSD / HDD'], ['psu', 'LSP06', 'Nguồn PSU'],
-  ['case', 'LSP07', 'Vỏ case'], ['cooler', 'LSP08', 'Tản nhiệt CPU'],
-] as const;
 const money = (price: number) => price.toLocaleString('vi-VN') + ' ₫';
 
-export default function PCBuilder({ shareCode }: { shareCode: string }) {
+export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: string; pickSku?: string }) {
   const { user } = useSession();
   const cart = useCart();
   const [products, setProducts] = useState<Product[]>([]);
@@ -32,6 +30,7 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
   const [copied, setCopied] = useState(false);
   const [retry, setRetry] = useState(0);
   const locked = useRef(false);
+  const appliedPick = useRef('');
   const [suggestions,setSuggestions] = useState<Record<string,BuildRecommendation[]> | null>(null);
   const [suggesting,setSuggesting] = useState(false);
   const [suggestionError,setSuggestionError] = useState('');
@@ -39,6 +38,7 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
 
   useEffect(() => {
     const request = new AbortController();
+    if (!pickSku) appliedPick.current = '';
     setLoading(true); setError(''); setReady(false);
     async function load() {
       try {
@@ -62,6 +62,14 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
             ]));
             name = typeof stored.title === 'string' ? stored.title : name;
           } catch {}
+          if (pickSku && appliedPick.current !== pickSku && !request.signal.aborted) {
+            const picked = all.find(product => product.sku === pickSku);
+            const slot = slots.find(([, category]) => picked?.category.id === category);
+            if (slot && picked) {
+              chosen[slot[0]] = picked.sku;
+              appliedPick.current = pickSku;
+            }
+          }
         }
         if (!request.signal.aborted) {
           setProducts(all); setSelection(chosen); setTitle(name); setReady(true);
@@ -71,7 +79,7 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
     }
     void load();
     return () => request.abort();
-  }, [shareCode, retry]);
+  }, [shareCode, pickSku, retry]);
 
   useEffect(() => {
     if (!ready) return;
@@ -155,6 +163,9 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
                 .sort((a,b)=>(rank[a.rec?.status??'unknown']-rank[b.rec?.status??'unknown'])||a.item.price-b.item.price||a.item.sku.localeCompare(b.item.sku));
               const visible = candidates.filter(({item,rec})=>showAll||!recommendations||item.sku===selection[slot]||rec?.status==='compatible'||rec?.status==='warning');
               const chosenRecommendation = recommendations?.find(r=>r.sku===selection[slot]);
+              const slotStatus = chosenRecommendation?.status;
+              const slotBorder = slotStatus === 'incompatible' || slotStatus === 'out_of_stock'
+                ? 'border-rose-800' : slotStatus === 'warning' || slotStatus === 'unknown' ? 'border-amber-800' : 'border-sky-800';
               return (
                 <div key={slot} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
                   <label className="block space-y-2"><span className="font-semibold">{label}</span>
@@ -168,9 +179,10 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
                   {!visible.length&&<p className="text-xs text-amber-300">Chưa có lựa chọn phù hợp. Bật hiển thị tất cả để xem lý do hoặc thay đổi linh kiện khác.</p>}
                   {recommendations&&candidates.length>visible.length&&<p className="text-xs text-slate-400">Đang ẩn {candidates.length-visible.length} linh kiện chưa phù hợp, thiếu thông số hoặc hết hàng.</p>}
                   {chosenRecommendation&&<ul className={'list-inside list-disc space-y-1 text-xs '+(chosenRecommendation.status==='incompatible'||chosenRecommendation.status==='out_of_stock'?'text-rose-300':chosenRecommendation.status==='unknown'||chosenRecommendation.status==='warning'?'text-amber-300':'text-emerald-300')}>{chosenRecommendation.reasons.map((reason,i)=><li key={i}>{reason}</li>)}</ul>}
-                  {product && <div className="flex items-center gap-3">
-                    {product.images[0] && <ProductImage src={product.images[0]} alt="" className="h-14 w-14 rounded bg-white object-contain" />}
+                  {product && <div key={product.sku} className={motion.slotArrival + ' flex items-center gap-3 rounded-lg border bg-slate-950 p-2 ' + slotBorder}>
+                    <ProductImage src={product.images?.[0]} alt="" className="h-14 w-14 shrink-0 rounded bg-white object-contain" />
                     <div className="text-xs text-slate-400">
+                      <p className="mb-1 font-semibold text-slate-100">{product.name}</p>
                       <p>{[product.specs.socket, product.specs.ram_type, product.specs.capacity_gb && product.specs.capacity_gb + ' GB'].filter(Boolean).join(' · ')}</p>
                       <p>{product.stock ? 'Còn ' + product.stock + ' sản phẩm' : 'Hết hàng'}</p>
                     </div>
@@ -181,7 +193,7 @@ export default function PCBuilder({ shareCode }: { shareCode: string }) {
           </div>
           <CompatibilityBanner data={result} loading={checking} />
           <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <p className="text-xl font-bold">Tổng chi phí {money(total)}</p>
+            <p className="text-xl font-bold">Tổng chi phí <AnimatedBuildTotal amount={total} /></p>
             {actionError && <p role="alert" className="text-rose-300">{actionError}</p>}
             {!user && <p className="text-sm"><Link href="/login" className="text-sky-300 underline">Đăng nhập</Link> để lưu cấu hình hoặc thêm vào giỏ hàng.</p>}
             <div className="flex flex-wrap gap-3">

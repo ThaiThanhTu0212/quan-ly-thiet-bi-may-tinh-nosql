@@ -11,7 +11,9 @@ from fastapi import HTTPException
 from app.routers import admin, orders, analytics
 from app.models.order import OrderCreateRequest, OrderDates
 from app.models.user import UserResponse
-from app.services.inventory import ensure_opening_balance, record_order_movement
+from app.services.inventory import ensure_opening_balance, record_order_movement, apply_manual_movement, movement_document
+from app.services.inventory_audit import read_inventory_audit
+from app.models.inventory import InventoryMovement
 from app.services.order_dates import parse_order_date, date_migration_plan
 from scripts.migrate_order_dates import audit_documents, migrate
 from scripts.restore_order_dates import restore
@@ -38,6 +40,26 @@ class InventoryIntegrationLogicTests(unittest.TestCase):
     def payload(self):
         return OrderCreateRequest(request_id='checkout_0001', shipping_address=self.address,
                                   items=[{'sku': 'DEMO', 'quantity': 2}], expected_total=200)
+
+    @immediate_test
+    async def test_first_receipt_is_recorded_after_legacy_cutover(self):
+        await self.db.products.insert_one(copy.deepcopy(self.product))
+        created_at = datetime.now(timezone.utc)
+        await self.db.inventory_movements.insert_one(movement_document(
+            sku='DEMO', movement_type='receipt', quantity_delta=2, actor_id=self.admin.id,
+            reason='Legacy movement', request_id='legacy_receipt_1', created_at=created_at,
+        ))
+        request = InventoryMovement(
+            sku='DEMO', movement_type='receipt', quantity_delta=3, actor_id=self.admin.id,
+            reason='New receipt', request_id='new_receipt_001', created_at=created_at - timedelta(seconds=1),
+        )
+        result = await apply_manual_movement(self.db, request)
+        product = await self.db.products.find_one({'sku': 'DEMO'})
+        baseline = product['inventory_baseline_at']
+        self.assertGreaterEqual(baseline, created_at + timedelta(milliseconds=1))
+        self.assertGreaterEqual(result['movement']['created_at'], baseline)
+        self.assertEqual(sum(row['quantity_delta'] for row in self.db.data['inventory_movements']
+                             if row['created_at'] >= baseline), product['stock'])
 
     @immediate_test
     async def test_create_purchase_cancel_retry_and_snapshot(self):
@@ -245,6 +267,29 @@ class InventoryMongoFlowTests(unittest.IsolatedAsyncioTestCase):
     asyncSetUp = week2.MongoDBFlowTests.asyncSetUp
     asyncTearDown = week2.MongoDBFlowTests.asyncTearDown
     payload = week2.MongoDBFlowTests.payload
+
+    async def test_audit_compares_snapshot_and_excludes_pre_baseline_movements(self):
+        created_at = datetime.now(timezone.utc)
+        data = dict(sku='SP01', movement_type='receipt', quantity_delta=2, actor_id=self.buyer.id,
+                    reason='Test receipt', created_at=created_at)
+        await self.db.inventory_movements.insert_one(movement_document(**data, request_id='old_receipt_001'))
+        before = await read_inventory_audit(self.db, 'SP01', None, 0, 20)
+        self.assertEqual(before['items'][0]['status'], 'untracked')
+        self.assertIsNone(before['items'][0]['expected_stock'])
+
+        await apply_manual_movement(self.db, InventoryMovement(**data, request_id='new_receipt_001'))
+        report = await read_inventory_audit(self.db, 'SP01', None, 0, 20)
+        self.assertEqual(report['summary']['matched'], 1)
+        self.assertEqual(report['items'][0]['difference'], 0)
+
+        # Deliberately simulate drift in this temporary database only.
+        await self.db.products.update_one({'sku': 'SP01'}, {'$inc': {'stock': 1}})
+        report = await read_inventory_audit(self.db, 'SP01', 'mismatch', 0, 20)
+        self.assertEqual(report['total'], 1)
+        self.assertEqual(report['items'][0]['difference'], 1)
+        empty = await read_inventory_audit(self.db, 'SP01', 'matched', 0, 20)
+        self.assertEqual(empty['total'], 0)
+        self.assertEqual(empty['summary']['mismatch'], 1)
 
     async def test_purchase_cancel_has_one_sale_and_one_return(self):
         before = await self.db.products.find_one({'sku': 'SP01'})

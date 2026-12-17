@@ -349,3 +349,27 @@ Cập nhật schema/index trước khi dùng phiên bản này (trong backend):
 Hai script cuối mặc định chỉ kiểm tra. Chỉ dùng --apply sau khi thử trên bản sao, sao lưu và tạm dừng nguồn ghi. Không chạy lại seed để thay cho migration dữ liệu cũ. Xem quy trình đầy đủ, backup/restore và trạng thái nghiệm thu tại [Bàn giao TV1-03 đến TV1-07](docs/TV1_03_07_BAN_GIAO.md).
 
 Kiểm tra frontend: `npm run test:inventory`, `npm run test:comparison`, `npm run build`. Kiểm tra backend: `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. Test Mongo thật chỉ chạy khi đặt TEST_MONGODB_URI và luôn dùng database test riêng. Chưa áp migration/baseline lên Atlas chính từ môi trường agent.
+## Đối soát tồn kho
+
+Đăng nhập admin, mở **Quản lý kho → Đối soát tồn kho** (`/admin/inventory/audit`). Trang có bộ lọc SKU, trạng thái và phân trang. Chênh lệch bằng `products.stock` trừ tổng `quantity_delta` trong `inventory_movements` tính từ `inventory_baseline_at`. Dòng số dư đầu kỳ thuộc tổng biến động. SKU thiếu mốc được hiển thị là **Chưa có mốc theo dõi**.
+
+API `GET /api/v1/admin/inventory/audit` đọc bằng `readConcern: snapshot`. Pipeline dùng `$lookup` theo SKU, `$group` cộng biến động từ mốc và `$facet` trả danh sách cùng tổng theo trạng thái. Kết quả phản ánh snapshot tại lúc truy vấn. Admin có thể mở SKU để xem lịch sử và xác minh nguyên nhân chênh lệch. Các dòng cũ ghi trước mốc, kể cả dữ liệu từng phát sinh từ lỗi thời điểm của lần nhập đầu tiên, cần được đối chiếu khi điều tra chênh lệch.
+
+Với replica set hoặc Atlas test đã cấu hình qua `TEST_MONGODB_URI`, chạy từ `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.test_week2.MongoDBFlowTests.test_two_buyers_cannot_buy_the_last_item -v
+.\.venv\Scripts\python.exe -m unittest tests.test_inventory.InventoryMongoFlowTests.test_audit_compares_snapshot_and_excludes_pre_baseline_movements -v
+```
+
+Kịch bản bảo vệ dùng SKU test tồn 1. Hai khách mua cùng lúc tạo một đơn và một dòng bán. Gửi lại yêu cầu của khách mua thành công giữ nguyên đơn. Hủy lặp trả tồn về 1 và có một dòng hoàn. Mở khung đối soát để xem chênh lệch 0. Bài kiểm thử đối soát còn tạo một đơn vị sai lệch trên database tạm nhằm kiểm tra bộ lọc **Lệch tồn**.
+
+Để đo pipeline lịch sử kho, dùng một mongod local dành cho benchmark đã chạy trên cổng riêng. Ví dụ bên dưới dùng cổng 27019, từ `backend`:
+
+```powershell
+$env:BENCHMARK_MONGODB_URI = 'mongodb://127.0.0.1:27019'
+.\.venv\Scripts\python.exe scripts\benchmark_inventory_history.py --movements 20000 --runs 5
+Remove-Item Env:\BENCHMARK_MONGODB_URI
+```
+
+Script tạo database tạm với dữ liệu tổng hợp. Nó chạy cùng pipeline `$match/$sort/$facet` của API lịch sử trước và sau khi thêm `idx_inventory_sku_date`, sau đó in bảng chỉ số JSON gồm số document/key đã đọc, thời gian trung vị và index được chọn. Script kiểm tra dữ liệu trang lẫn tổng số bản ghi giữ nguyên giữa hai lần đo.

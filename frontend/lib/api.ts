@@ -82,27 +82,37 @@ export function getComparison(skus: string[], signal?: AbortSignal) {
 }
 
 export async function authRequest<T>(path: string, body?: Record<string, string>): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}/auth/${path}`, {
-    cache: 'no-store',
-    ...(body && {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}/auth/${path}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      ...(body && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+  } catch {
+    throw new ApiError('Không kết nối được máy chủ. Kiểm tra backend đang chạy rồi thử lại.', 0);
+  }
   if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch(() => null);
   if (!res.ok) {
-    if (typeof data.detail === 'string') throw new Error(data.detail);
+    if (typeof data?.detail === 'string') throw new ApiError(data.detail, res.status);
+    if (res.status >= 500 || res.status === 404) {
+      throw new ApiError(`API xác thực chưa sẵn sàng (${res.status}). Kiểm tra backend và kết nối MongoDB.`, res.status);
+    }
     const messages: Record<string, string> = {
       email: 'Email không hợp lệ.',
       full_name: 'Vui lòng kiểm tra họ và tên.',
       username: 'Vui lòng kiểm tra tên đăng nhập.',
       password: 'Vui lòng kiểm tra độ dài mật khẩu.',
     };
-    const field = Array.isArray(data.detail) ? data.detail[0]?.loc?.[1] : undefined;
-    throw new Error(messages[field] || 'Vui lòng kiểm tra thông tin đã nhập.');
+    const field = Array.isArray(data?.detail) ? data.detail[0]?.loc?.[1] : undefined;
+    throw new ApiError(messages[field] || 'Vui lòng kiểm tra thông tin đã nhập.', res.status);
   }
+  if (!data) throw new ApiError('API xác thực trả về dữ liệu không hợp lệ. Kiểm tra địa chỉ backend.', res.status);
   return data;
 }
 

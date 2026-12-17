@@ -76,3 +76,22 @@ class InventoryResult(BaseModel):
 class InventoryHistory(BaseModel):
     items: list[InventoryMovement]
     total: int
+
+
+InventoryAuditStatus = Literal['matched', 'mismatch', 'untracked', 'invalid']
+
+
+class InventoryAuditItem(BaseModel):
+    sku: str
+    name: str
+    baseline_at: datetime | None
+    current_stock: int | None
+    expected_stock: int | None
+    difference: int | None
+    status: InventoryAuditStatus
+
+
+class InventoryAuditResult(BaseModel):
+    items: list[InventoryAuditItem]
+    total: int
+    summary: dict[InventoryAuditStatus, int]

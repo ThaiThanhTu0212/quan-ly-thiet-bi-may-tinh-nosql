@@ -5,12 +5,31 @@ from pymongo.errors import DuplicateKeyError, OperationFailure
 from pymongo.read_concern import ReadConcern
 from pymongo.write_concern import WriteConcern
 from app.models.inventory import InventoryMovement, MAX_QUANTITY
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
+from app.services.order_dates import parse_order_date
 
 
 def ledger_collection(db):
     return db.inventory_movements.with_options(codec_options=CodecOptions(tz_aware=True))
+
+
+def movement_history_pipeline(query: dict, skip: int, limit: int) -> list[dict]:
+    return [
+        {'$match': query}, {'$sort': {'created_at': -1, 'movement_id': 1}},
+        {'$facet': {'items': [{'$skip': skip}, {'$limit': limit}, {'$project': {'_id': 0}}],
+                    'count': [{'$count': 'total'}]}},
+    ]
+
+
+def movement_timestamp(baseline_at: datetime | None = None) -> datetime:
+    now = datetime.now(timezone.utc)
+    return max(now, parse_order_date(baseline_at)) if baseline_at is not None else now
+
+
+def new_baseline_timestamp(latest: dict | None) -> datetime:
+    # BSON timestamps have millisecond resolution. Keep pre-cutover rows strictly before the baseline.
+    return movement_timestamp(parse_order_date(latest['created_at']) + timedelta(milliseconds=1) if latest else None)
 
 
 async def require_inventory_ready(db):
@@ -24,14 +43,15 @@ async def require_inventory_ready(db):
 async def ensure_opening_balance(db, product, session, actor_id='system:inventory-transition'):
     """Record an honest cutover balance, never reconstruct historical sales."""
     if product.get('inventory_ledger_version') == 1:
-        return
+        return product.get('inventory_baseline_at')
     stock = product.get('stock')
     if type(stock) is not int or not 0 <= stock <= MAX_QUANTITY:
         raise HTTPException(409, 'Tồn kho cũ không hợp lệ; cần kiểm tra trước khi chuyển đổi.')
     ledger = ledger_collection(db)
     existing = await ledger.find_one({'sku': product['sku'], 'movement_type': 'opening'}, session=session)
-    now = datetime.now(timezone.utc)
-    baseline_at = existing['created_at'] if existing else now
+    latest = None if existing else await ledger.find_one(
+        {'sku': product['sku']}, {'created_at': 1}, sort=[('created_at', -1)], session=session)
+    baseline_at = existing['created_at'] if existing else new_baseline_timestamp(latest)
     # Touch the product in this transaction: a concurrent purchase/delete must conflict.
     result = await db.products.update_one({'_id': product['_id'], 'stock': stock}, {'$set': {
         'inventory_ledger_version': 1, 'inventory_baseline_at': baseline_at}}, session=session)
@@ -41,15 +61,17 @@ async def ensure_opening_balance(db, product, session, actor_id='system:inventor
         await ledger.insert_one(movement_document(
             sku=product['sku'], quantity_delta=stock, movement_type='opening', actor_id=actor_id,
             reason='Số dư tại thời điểm bắt đầu theo dõi kho; không phục dựng giao dịch cũ.',
-            request_id='opening_' + sha256(product['sku'].encode()).hexdigest(), created_at=now), session=session)
+            request_id='opening_' + sha256(product['sku'].encode()).hexdigest(), created_at=baseline_at), session=session)
+    return baseline_at
 
 
-async def record_order_movement(db, *, sku, quantity, kind, order_code, actor_id, session, legacy=False):
+async def record_order_movement(db, *, sku, quantity, kind, order_code, actor_id, session, legacy=False,
+                                baseline_at: datetime | None = None):
     """Caller updates product/order in the same transaction. Unique order/SKU/type guards retries."""
     movement = InventoryMovement(
         sku=sku, quantity_delta=-quantity if kind == 'sale' else quantity,
         movement_type=kind, actor_id=actor_id, order_code=order_code,
-        request_id=kind + '_' + sha256(order_code.encode()).hexdigest(),
+        request_id=kind + '_' + sha256(order_code.encode()).hexdigest(), created_at=movement_timestamp(baseline_at),
         reason=('Hoàn kho đơn cũ trước khi có lịch sử biến động' if legacy else
                 'Xuất kho khi đặt hàng' if kind == 'sale' else 'Hoàn kho khi hủy đơn'))
     await ledger_collection(db).insert_one(movement.model_dump(mode='python'), session=session)
@@ -99,7 +121,7 @@ async def apply_manual_movement(db, movement: InventoryMovement):
         after = stock + movement.quantity_delta
         if not 0 <= after <= MAX_QUANTITY:
             raise HTTPException(409, 'Điều chỉnh vượt tồn kho hoặc giới hạn số lượng cho phép.')
-        await ensure_opening_balance(db, product, session)
+        baseline_at = await ensure_opening_balance(db, product, session)
         # The exact old value guards concurrent updates even without a products validator.
         result = await db.products.update_one(
             {'_id': product['_id'], 'stock': stock},
@@ -107,6 +129,7 @@ async def apply_manual_movement(db, movement: InventoryMovement):
         if result.modified_count != 1:
             raise HTTPException(409, 'Tồn kho vừa thay đổi. Vui lòng thử lại cùng mã yêu cầu.')
         document = movement.model_dump(mode='python')
+        document['created_at'] = movement_timestamp(baseline_at)
         await ledger.insert_one(document, session=session)
         document.pop('_id', None)
         return {'movement': document, 'current_stock': after, 'replayed': False}

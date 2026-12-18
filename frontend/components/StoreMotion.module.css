@@ -1,0 +1,38 @@
+@media (prefers-reduced-motion: no-preference) {
+  .itemArrival {
+    animation: item-arrive .4s cubic-bezier(.2, .8, .25, 1) both;
+  }
+
+  .noticeArrival {
+    animation: notice-arrive .36s cubic-bezier(.2, .8, .25, 1) both;
+  }
+
+  .cartPulse {
+    display: inline-block;
+    animation: cart-pulse .55s ease-out;
+  }
+
+  .slotArrival {
+    animation: item-arrive .42s cubic-bezier(.2, .8, .25, 1) both, slot-light .75s ease-out;
+  }
+}
+
+@keyframes item-arrive {
+  from { opacity: .25; transform: translateX(.8rem); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes notice-arrive {
+  from { opacity: .2; transform: translateY(.6rem) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes cart-pulse {
+  45% { transform: scale(1.26); }
+  to { transform: none; }
+}
+
+@keyframes slot-light {
+  from { box-shadow: 0 0 0 .22rem #38bdf866; }
+  to { box-shadow: 0 0 0 0 #38bdf800; }
+}

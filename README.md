@@ -270,11 +270,26 @@ API chính: `/api/v1/admin/products`, `/api/v1/admin/orders`, `/api/v1/admin/ord
 
 Sau khi cập nhật source, chạy `npm install` trong frontend để cài Recharts. Khởi động lại backend trước khi dùng API mới.
 
+### Bộ lọc danh mục
+
+Trang `/products` lưu bộ lọc, sắp xếp và phân trang trong URL để có thể chia sẻ hoặc mở lại. API `GET /api/v1/products` giữ `items` và `total`, đồng thời trả số lượng trong bốn nhóm `facets`: hãng, socket, chuẩn RAM và dung lượng. Gửi lặp tham số để chọn nhiều giá trị, ví dụ `brand_id=CT01&brand_id=CT02`. Cùng nhóm dùng OR, khác nhóm dùng AND. Khi đổi bộ lọc, giao diện quay về trang đầu. Xem [hợp đồng API và fixture](docs/API_FACETS.md) cùng [ảnh demo](docs/KIEM_THU_VA_DEMO.md#ma-trận-minh-chứng-tv2-07).
+
+### Benchmark index
+
+Dùng một MongoDB standalone cục bộ riêng trên loopback với cổng khác `27017`. Ví dụ, sau khi khởi động instance thử nghiệm trên cổng `27028`, chạy từ `backend` bằng PowerShell:
+
+```powershell
+$env:BENCHMARK_MONGODB_URI = 'mongodb://127.0.0.1:27028'
+.\.venv\Scripts\python.exe scripts\benchmark_indexes.py
+Remove-Item Env:\BENCHMARK_MONGODB_URI
+```
+
+Mặc định, công cụ đo trên 100.000 sản phẩm và 100.000 đơn tổng hợp, rồi ghi lại [JSON](docs/index-benchmark.json) và [HTML](docs/index-benchmark.html). Dùng `--output-dir` để lưu lần chạy riêng. Xem [cách đọc plan và tái lập phép đo](docs/BAO_CAO_DU_AN.md#index-và-phép-đo-executionstats).
+
 Tài liệu đi kèm:
 
 - [Báo cáo thiết kế](docs/BAO_CAO_DU_AN.md)
 - [Ma trận kiểm thử và demo](docs/KIEM_THU_VA_DEMO.md)
-- Công cụ benchmark: `backend/scripts/benchmark_indexes.py`. Chạy từ backend bằng `.\.venv\Scripts\python.exe scripts\benchmark_indexes.py`; kết quả thực tế xuất vào `docs/index-benchmark.json` và `docs/index-benchmark.html`. Công cụ chỉ dùng database thử nghiệm riêng.
 
 Không tự merge dev vào main trước khi review và nghiệm thu Atlas.
 
@@ -329,3 +344,47 @@ npm run build
 Các test transaction thật trong CustomerMongoTests chỉ chạy khi TEST_MONGODB_URI được đặt. Chúng kiểm tra hai yêu cầu hủy đồng thời, hủy đua với chuyển giao hàng, và địa chỉ giới hạn theo chủ tài khoản. Dữ liệu test nằm trong database riêng và được xóa khi hoàn tất.
 
 Demo: sửa hồ sơ → lưu hai địa chỉ và chọn mặc định → đặt hàng bằng địa chỉ đã lưu → hủy đơn chờ, đối chiếu kho → chọn hai CPU để so sánh → bật chỉ hiện khác nhau → thử chọn RAM vào danh sách CPU để kiểm tra giới hạn.
+
+
+## Nâng cấp TV1: kho có lịch sử và BSON Date
+
+- `/admin/inventory`: tìm linh kiện/tồn, nhập hàng hoặc điều chỉnh có lý do, lọc lịch sử theo SKU/loại/thời gian, phân trang. Mã yêu cầu đang gửi được giữ trong sessionStorage theo user để retry sau mất phản hồi; không tự sinh mã mới khi retry.
+- Tạo sản phẩm có tồn > 0 ghi opening trong transaction; body hỗ trợ request_id để retry cùng thao tác. Sửa sản phẩm chỉ xem stock và dẫn sang quản lý kho. API PUT không ghi stock; cố đổi stock trả 409.
+- Đặt hàng ghi sale cùng trừ kho, snapshot đơn và cập nhật giỏ. Hủy bởi khách/admin ghi cancellation cùng hoàn kho và trạng thái. SKU đã có đơn hoặc lịch sử kho không được xóa cứng.
+- Đơn mới lưu ngày BSON Date UTC với schema_version=2; response JSON vẫn là ISO. Biểu đồ tháng yêu cầu ngày của đơn đã giao được chuyển đổi; nếu còn dữ liệu cũ sẽ báo rõ yêu cầu migration thay vì bỏ sót doanh thu.
+
+Cập nhật schema/index trước khi dùng phiên bản này (trong backend):
+
+```powershell
+.\.venv\Scripts\python.exe database\schema_validation.py
+.\.venv\Scripts\python.exe scripts\migrate_order_dates.py
+.\.venv\Scripts\python.exe scripts\baseline_inventory.py
+```
+
+Hai script cuối mặc định chỉ kiểm tra. Chỉ dùng --apply sau khi thử trên bản sao, sao lưu và tạm dừng nguồn ghi. Không chạy lại seed để thay cho migration dữ liệu cũ. Xem quy trình đầy đủ, backup/restore và trạng thái nghiệm thu tại [Bàn giao TV1-03 đến TV1-07](docs/TV1_03_07_BAN_GIAO.md).
+
+Kiểm tra frontend: `npm run test:inventory`, `npm run test:comparison`, `npm run build`. Kiểm tra backend: `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`. Test Mongo thật chỉ chạy khi đặt TEST_MONGODB_URI và luôn dùng database test riêng. Chưa áp migration/baseline lên Atlas chính từ môi trường agent.
+## Đối soát tồn kho
+
+Đăng nhập admin, mở **Quản lý kho → Đối soát tồn kho** (`/admin/inventory/audit`). Trang có bộ lọc SKU, trạng thái và phân trang. Chênh lệch bằng `products.stock` trừ tổng `quantity_delta` trong `inventory_movements` tính từ `inventory_baseline_at`. Dòng số dư đầu kỳ thuộc tổng biến động. SKU thiếu mốc được hiển thị là **Chưa có mốc theo dõi**.
+
+API `GET /api/v1/admin/inventory/audit` đọc bằng `readConcern: snapshot`. Pipeline dùng `$lookup` theo SKU, `$group` cộng biến động từ mốc và `$facet` trả danh sách cùng tổng theo trạng thái. Kết quả phản ánh snapshot tại lúc truy vấn. Admin có thể mở SKU để xem lịch sử và xác minh nguyên nhân chênh lệch. Các dòng cũ ghi trước mốc, kể cả dữ liệu từng phát sinh từ lỗi thời điểm của lần nhập đầu tiên, cần được đối chiếu khi điều tra chênh lệch.
+
+Với replica set hoặc Atlas test đã cấu hình qua `TEST_MONGODB_URI`, chạy từ `backend`:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.test_week2.MongoDBFlowTests.test_two_buyers_cannot_buy_the_last_item -v
+.\.venv\Scripts\python.exe -m unittest tests.test_inventory.InventoryMongoFlowTests.test_audit_compares_snapshot_and_excludes_pre_baseline_movements -v
+```
+
+Kịch bản bảo vệ dùng SKU test tồn 1. Hai khách mua cùng lúc tạo một đơn và một dòng bán. Gửi lại yêu cầu của khách mua thành công giữ nguyên đơn. Hủy lặp trả tồn về 1 và có một dòng hoàn. Mở khung đối soát để xem chênh lệch 0. Bài kiểm thử đối soát còn tạo một đơn vị sai lệch trên database tạm nhằm kiểm tra bộ lọc **Lệch tồn**.
+
+Để đo pipeline lịch sử kho, dùng một mongod local dành cho benchmark đã chạy trên cổng riêng. Ví dụ bên dưới dùng cổng 27019, từ `backend`:
+
+```powershell
+$env:BENCHMARK_MONGODB_URI = 'mongodb://127.0.0.1:27019'
+.\.venv\Scripts\python.exe scripts\benchmark_inventory_history.py --movements 20000 --runs 5
+Remove-Item Env:\BENCHMARK_MONGODB_URI
+```
+
+Script tạo database tạm với dữ liệu tổng hợp. Nó chạy cùng pipeline `$match/$sort/$facet` của API lịch sử trước và sau khi thêm `idx_inventory_sku_date`, sau đó in bảng chỉ số JSON gồm số document/key đã đọc, thời gian trung vị và index được chọn. Script kiểm tra dữ liệu trang lẫn tổng số bản ghi giữ nguyên giữa hai lần đo.

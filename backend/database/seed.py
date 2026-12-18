@@ -12,6 +12,8 @@ from pymongo.errors import PyMongoError
 from schema_validation import apply_collection_validators, create_all_indexes
 
 CURRENT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(CURRENT_DIR.parent))
+from app.services.order_dates import date_migration_plan
 
 KEYS = {
     "products": "sku",
@@ -50,6 +52,8 @@ def seed_documents(db):
     for collection, key in KEYS.items():
         added = 0
         for item in data[collection]:
+            if collection == 'orders':
+                item.update(date_migration_plan(item) or {})
             identity = {key: item[key]}
             admin = collection == "users" and item["role"] == "admin"
             if admin:

@@ -12,6 +12,13 @@ Nhiệm vụ:
 
 from typing import Dict, Any
 
+if __package__:
+    from .inventory_schema import INVENTORY_MOVEMENT_SCHEMA, create_inventory_indexes
+    from .order_schema import versioned_order_schema
+else:
+    from inventory_schema import INVENTORY_MOVEMENT_SCHEMA, create_inventory_indexes
+    from order_schema import versioned_order_schema
+
 # ==============================================================================
 # 1. $jsonSchema CHO COLLECTION "products"
 # ==============================================================================
@@ -301,13 +308,17 @@ LOCATION_SCHEMA: Dict[str, Any] = {
     }
 }
 
+# v2 writes require BSON Date. Legacy records retain the compatible validator until migration.
+ORDER_SCHEMA = versioned_order_schema(ORDER_SCHEMA)
+
 # Mapping schema validators
 COLLECTION_SCHEMAS = {
     "products": PRODUCT_SCHEMA,
     "orders": ORDER_SCHEMA,
     "users": USER_SCHEMA,
     "pc_builds": PC_BUILD_SCHEMA,
-    "locations": LOCATION_SCHEMA
+    "locations": LOCATION_SCHEMA,
+    "inventory_movements": INVENTORY_MOVEMENT_SCHEMA,
 }
 
 
@@ -318,13 +329,14 @@ def apply_collection_validators(db):
     existing_collections = set(db.list_collection_names())
     for coll_name, schema in COLLECTION_SCHEMAS.items():
         if coll_name not in existing_collections:
-            db.create_collection(coll_name, validator=schema)
+            db.create_collection(coll_name, validator=schema, validationLevel="strict", validationAction="error")
             print(f" [V] Created collection '{coll_name}' with $jsonSchema validator.")
         else:
             db.command({
                 "collMod": coll_name,
                 "validator": schema,
-                "validationLevel": "moderate"
+                "validationLevel": "strict" if coll_name == "inventory_movements" else "moderate",
+                "validationAction": "error",
             })
             print(f" [V] Updated validator for existing collection '{coll_name}'.")
 
@@ -335,6 +347,7 @@ def create_all_indexes(db):
     - Text Index và Wildcard Index cho products
     - Unique Indexes cho sku, email, username
     """
+    create_inventory_indexes(db)
     # 1. Indexes cho 'products'
     # Wildcard Index trên "specs.$**" giúp lọc theo bất kỳ thông số kỹ thuật nào
     db.products.create_index([("specs.$**", 1)], name="idx_wildcard_specs")
@@ -367,6 +380,8 @@ def create_all_indexes(db):
         partialFilterExpression={"user_id": {"$type": "string"}, "request_id": {"$type": "string"}},
     )
     db.orders.create_index([("user_id", 1), ("dates.created_at", -1)], name="idx_user_orders")
+    db.orders.create_index([("items.sku", 1)], name="idx_order_item_sku")
+    db.orders.create_index([("status", 1), ("dates.created_at", 1)], name="idx_status_created_at")
     # 3. Indexes cho 'users'
     db.users.create_index([("username", 1)], unique=True, name="idx_unique_username")
     db.users.create_index([("email", 1)], unique=True, name="idx_unique_email")

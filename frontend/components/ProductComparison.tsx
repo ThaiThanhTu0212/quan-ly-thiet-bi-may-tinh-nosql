@@ -8,6 +8,7 @@ import { useSession } from '@/components/SessionProvider';
 import { useCart } from '@/components/CartProvider';
 import ProductImage from '@/components/ProductImage';
 import { specLabel, specValue } from '@/lib/product-specs';
+import { buildSlots } from '@/lib/build-slots';
 export default function ProductComparison({initialSkus}:{initialSkus:string[]|null}) {
   const selection=useComparison(),{user}=useSession(),cart=useCart(),router=useRouter();
   const skus=initialSkus??selection.items.map(item=>item.sku),signature=JSON.stringify(skus);
@@ -27,7 +28,15 @@ export default function ProductComparison({initialSkus}:{initialSkus:string[]|nu
         <tr className="bg-slate-900"><th className="p-4">Thương hiệu</th>{products.map(p=><td key={p.sku} className="border-l border-slate-800 p-4">{p.brand.name}</td>)}</tr>
         <tr><th className="p-4">Tồn kho</th>{products.map(p=><td key={p.sku} className="border-l border-slate-800 p-4">{p.stock>0?p.stock+' sản phẩm':'Hết hàng'}</td>)}</tr>
         {keys.map((key,index)=><tr key={key} className={index%2===0?'bg-slate-900':''}><th className="p-4 font-medium text-slate-300">{specLabel(products[0].category.id,key)}</th>{products.map(p=><td key={p.sku} className="break-words border-l border-slate-800 p-4">{key in p.specs?specValue(p.specs[key]):'—'}</td>)}</tr>)}
-        <tr><th className="p-4">Thao tác</th>{products.map(p=><td key={p.sku} className="space-y-3 border-l border-slate-800 p-4"><button disabled={!p.stock||cart.busy||cart.loading} onClick={()=>add(p)} className="block rounded-lg bg-sky-600 px-4 py-2 disabled:opacity-40">Thêm giỏ hàng</button><button onClick={()=>remove(p.sku)} className="text-rose-300">Bỏ khỏi so sánh</button></td>)}</tr>
+        <tr><th className="p-4">Thao tác</th>{products.map(p => (
+          <td key={p.sku} className="space-y-3 border-l border-slate-800 p-4">
+            {buildSlots.some(([, category]) => category === p.category.id) &&
+              <Link href={'/build-pc?pick=' + encodeURIComponent(p.sku)} className="block w-fit rounded-lg border border-sky-700 px-3 py-2 text-sky-300 hover:bg-sky-950">Chọn vào Build PC</Link>}
+            <button disabled={!p.stock || cart.busy || cart.loading} onClick={() => add(p)}
+              className="block rounded-lg bg-sky-600 px-4 py-2 disabled:opacity-40">Thêm giỏ hàng</button>
+            <button onClick={() => remove(p.sku)} className="text-rose-300">Bỏ khỏi so sánh</button>
+          </td>
+        ))}</tr>
       </tbody></table></div>{different&&!keys.length&&<p className="text-sm text-slate-400">Các thông số hiện có giống nhau.</p>}
     </>}
   </div>;

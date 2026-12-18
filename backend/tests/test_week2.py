@@ -100,13 +100,18 @@ class RouteTests(unittest.IsolatedAsyncioTestCase):
 class MongoDBFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.client = AsyncIOMotorClient(os.environ["TEST_MONGODB_URI"], serverSelectionTimeoutMS=3000)
+        self.addCleanup(self.client.close)
         hello = await self.client.admin.command("hello")
         if not hello.get("setName") and hello.get("msg") != "isdbgrid":
             self.client.close()
             self.skipTest("A replica set or mongos is required")
         self.db_name = "week2_test_" + str(ObjectId())
         self.db = self.client[self.db_name]
+        self.addAsyncCleanup(self.client.drop_database, self.db_name)
         await self.db.orders.create_index([("user_id", 1), ("request_id", 1)], unique=True)
+        from database.inventory_schema import INVENTORY_MOVEMENT_SCHEMA, create_inventory_indexes
+        await self.db.create_collection('inventory_movements', validator=INVENTORY_MOVEMENT_SCHEMA)
+        await asyncio.to_thread(create_inventory_indexes,self.db.delegate)
         fixtures = copy.deepcopy(FIXTURES)
         await self.db.products.insert_many(fixtures["products"])
         await self.db.locations.insert_many(fixtures["locations"])
@@ -125,10 +130,7 @@ class MongoDBFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         if hasattr(self, "router_patch"):
             self.router_patch.stop()
-        if hasattr(self, "db_name"):
-            assert self.db_name.startswith("week2_test_")
-            await self.client.drop_database(self.db_name)
-        self.client.close()
+        # Registered cleanups also run when setup fails after creating the test database.
 
     def payload(self, key="checkout-request-1", **changes):
         return OrderCreateRequest(request_id=key, shipping_address=self.address,
@@ -177,6 +179,21 @@ class MongoDBFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sum(isinstance(item, dict) for item in results), 1)
         self.assertEqual((await self.db.products.find_one({"sku": "SP01"}))["stock"], 0)
         self.assertEqual(await self.db.orders.count_documents({}), 1)
+        winner = next(item for item in results if isinstance(item, dict))
+        loser = next(item for item in results if not isinstance(item, dict))
+        self.assertIsInstance(loser, HTTPException)
+        self.assertEqual(loser.status_code, 409)
+        code = winner['order_code']
+        sale = {'sku': 'SP01', 'order_code': code, 'movement_type': 'sale'}
+        self.assertEqual(await self.db.inventory_movements.count_documents(sale), 1)
+        winning_buyer = self.buyer if isinstance(results[0], dict) else second
+        request_id = 'checkout-first' if isinstance(results[0], dict) else 'checkout-second'
+        retry = await orders.create_order(self.payload(request_id), winning_buyer)
+        self.assertEqual(retry['order_code'], code)
+        self.assertEqual(await self.db.inventory_movements.count_documents(sale), 1)
+        await asyncio.gather(orders.cancel_my_order(code, winning_buyer), orders.cancel_my_order(code, winning_buyer))
+        self.assertEqual((await self.db.products.find_one({'sku': 'SP01'}))['stock'], 1)
+        self.assertEqual(await self.db.inventory_movements.count_documents({**sale, 'movement_type': 'cancellation'}), 1)
 
     async def test_other_customer_cannot_read_order(self):
         order = await orders.create_order(self.payload(), self.buyer)

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:comparison": "node scripts/test-comparison.cjs"
+    "test:comparison": "node scripts/test-comparison.cjs",
+    "test:inventory": "node scripts/test-inventory.cjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.0",

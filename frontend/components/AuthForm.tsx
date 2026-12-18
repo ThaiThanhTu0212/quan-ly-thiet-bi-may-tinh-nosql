@@ -1,12 +1,14 @@
 'use client';
 
-import Link from 'next/link';
+import { ArrowRight, CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { useSession } from '@/components/SessionProvider';
 import { authRequest, type User } from '@/lib/api';
 
-const inputStyle = 'w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-white focus:border-sky-400 focus:outline-none';
+import AuthExperience from './AuthExperience';
+import PasswordInput from './PasswordInput';
+import styles from './AuthExperience.module.css';
 
 export default function AuthForm({ register = false, registered = false }: { register?: boolean; registered?: boolean }) {
   const router = useRouter();
@@ -50,49 +52,37 @@ export default function AuthForm({ register = false, registered = false }: { reg
   }
 
   return (
-    <section className="mx-auto my-12 max-w-md px-4">
-      <form onSubmit={submit} className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-6 sm:p-8">
-        <h1 className="text-2xl font-bold text-white">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
+    <AuthExperience register={register}>
+      <form onSubmit={submit} className={styles.form} aria-busy={submitting}>
         {registered && (
-          <p role="status" className="text-sm text-emerald-300">Đăng ký thành công. Bạn có thể đăng nhập.</p>
+          <p role="status" className={styles.success}><CircleCheck size={18} aria-hidden="true" /> Đăng ký thành công. Bạn có thể đăng nhập.</p>
         )}
         {register && (
-          <>
-            <label className="block space-y-1 text-sm"><span>Họ và tên</span>
-              <input className={inputStyle} name="full_name" autoComplete="name" maxLength={100} required />
+          <div className={styles.identityFields}>
+            <label className={styles.field}><span>Họ và tên</span>
+              <input className={styles.input} name="full_name" autoComplete="name" maxLength={100} required />
             </label>
-            <label className="block space-y-1 text-sm"><span>Email</span>
-              <input className={inputStyle} name="email" type="email" autoComplete="email" maxLength={254} required />
+            <label className={styles.field}><span>Email</span>
+              <input className={styles.input} name="email" type="email" autoComplete="email" maxLength={254} required />
             </label>
-          </>
+          </div>
         )}
-        <label className="block space-y-1 text-sm"><span>{register ? 'Tên đăng nhập' : 'Tên đăng nhập hoặc email'}</span>
-          <input className={inputStyle} name="username" autoComplete="username" required
+        <label className={styles.field}><span>{register ? 'Tên đăng nhập' : 'Tên đăng nhập hoặc email'}</span>
+          <input className={styles.input} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required
             minLength={register ? 3 : 1} maxLength={register ? 32 : 254}
             pattern={register ? '[a-zA-Z0-9_.\\-]+' : undefined}
-            title={register ? 'Dùng chữ cái không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang' : undefined} />
+            title={register ? 'Dùng chữ cái không dấu, số, dấu gạch dưới, dấu chấm hoặc gạch ngang' : undefined} />
         </label>
-        <label className="block space-y-1 text-sm"><span>Mật khẩu</span>
-          <input className={inputStyle} name="password" type="password"
-            autoComplete={register ? 'new-password' : 'current-password'} minLength={register ? 8 : 1} maxLength={72} required />
-        </label>
-        {register && (
-          <label className="block space-y-1 text-sm"><span>Nhập lại mật khẩu</span>
-            <input className={inputStyle} name="confirmation" type="password" autoComplete="new-password" required />
-          </label>
-        )}
-        {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-        <button disabled={submitting || (!register && session.pending)}
-          className="w-full rounded-lg bg-sky-600 py-2.5 font-semibold text-white hover:bg-sky-500 disabled:opacity-60">
+        <PasswordInput name="password" label="Mật khẩu" minLength={register ? 8 : 1} maxLength={72}
+          autoComplete={register ? 'new-password' : 'current-password'}
+          hint={register ? 'Dùng ít nhất 8 ký tự.' : undefined} />
+        {register && <PasswordInput name="confirmation" label="Nhập lại mật khẩu" autoComplete="new-password" />}
+        {error && <p role="alert" className={styles.failure}><CircleAlert size={18} aria-hidden="true" /> {error}</p>}
+        <button disabled={submitting || (!register && session.pending)} className={styles.submit}>
           {submitting ? 'Đang gửi…' : register ? 'Đăng ký' : 'Đăng nhập'}
+          {submitting ? <LoaderCircle size={18} className={styles.spinner} aria-hidden="true" /> : <ArrowRight size={18} aria-hidden="true" />}
         </button>
-        <p className="text-sm text-slate-400">
-          {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
-          <Link href={register ? '/login' : '/register'} className="font-semibold text-sky-300 hover:underline">
-            {register ? 'Đăng nhập' : 'Đăng ký'}
-          </Link>
-        </p>
       </form>
-    </section>
+    </AuthExperience>
   );
 }

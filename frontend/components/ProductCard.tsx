@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import ProductImage from '@/components/ProductImage';
+import ProductCardGallery from '@/components/ProductCardGallery';
 import { CompareToggle } from '@/components/ComparisonProvider';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/components/CartProvider';
@@ -34,9 +34,6 @@ export default function ProductCard({ product, onAddToCart, onSelectForBuild }: 
     return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(price);
   };
 
-  // Lấy ảnh đầu tiên hoặc fallback
-  const imageSrc = product.images?.[0];
-
   const isLowStock = product.stock <= product.min_stock_alert && product.stock > 0;
   const isOutOfStock = product.stock === 0;
 
@@ -44,14 +41,7 @@ export default function ProductCard({ product, onAddToCart, onSelectForBuild }: 
     <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden hover:border-slate-700 transition-all hover:shadow-xl hover:shadow-sky-500/5 flex flex-col group">
       {/* Product Image */}
       <div className="relative h-48 w-full bg-slate-950 flex items-center justify-center p-4 overflow-hidden">
-        <Link href={'/products/' + encodeURIComponent(product.sku)} className="flex h-full w-full items-center justify-center">
-        <ProductImage
-          src={imageSrc}
-          alt={product.name}
-          className="max-h-full max-w-full object-contain group-hover:scale-105 transition-transform duration-300"
-
-        />
-        </Link>
+        <ProductCardGallery key={product.sku} sku={product.sku} name={product.name} images={product.images} />
         <div className="absolute top-2 left-2 flex gap-1">
           <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
             {product.category?.name || 'Linh kiện'}

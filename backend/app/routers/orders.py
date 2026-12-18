@@ -12,6 +12,8 @@ from app.models.order import OrderCreateRequest, OrderResponse
 from app.models.user import UserResponse
 from app.routers.auth import check_origin, require_admin, require_user
 from app.services.cart import combine_items
+from app.models.inventory import MAX_QUANTITY
+from app.services.inventory import require_inventory_ready, ensure_opening_balance, record_order_movement
 
 router = APIRouter(prefix="/orders", tags=["Orders"], dependencies=[Depends(check_origin)])
 
@@ -35,6 +37,7 @@ async def create_order(payload: OrderCreateRequest, user: UserResponse = Depends
     existing = await db.orders.find_one(identity, {"_id": 0})
     if existing:
         return existing
+    await require_inventory_ready(db)
     quantities = combine_items(payload.items)
     order_code = f"DH_{uuid.uuid4().hex.upper()}"
 
@@ -55,8 +58,11 @@ async def create_order(payload: OrderCreateRequest, user: UserResponse = Depends
         snapshots = []
         for sku, quantity in quantities.items():
             product = product_map.get(sku)
-            if product is None or product.get("stock", 0) < quantity:
+            if product is None:
                 raise HTTPException(409, f"Linh kiện {sku} không đủ hàng.")
+            stock = product.get('stock')
+            if type(stock) is not int or not 0 <= stock <= MAX_QUANTITY or stock < quantity:
+                raise HTTPException(409, f'Linh kiện {sku} không đủ hàng hoặc dữ liệu tồn không hợp lệ.')
             snapshots.append({
                 "product_id": str(product["_id"]), "sku": sku, "name": product["name"],
                 "quantity": quantity, "unit_price": product["price"], "category": product.get("category"),
@@ -65,15 +71,18 @@ async def create_order(payload: OrderCreateRequest, user: UserResponse = Depends
         if payload.expected_total is not None and total != payload.expected_total:
             raise HTTPException(409, "Giá linh kiện đã thay đổi. Vui lòng tải lại giỏ hàng trước khi đặt.")
         for item in snapshots:
+            baseline_at = await ensure_opening_balance(db, product_map[item['sku']], session)
             result = await db.products.update_one(
                 {"sku": item["sku"], "stock": {"$gte": item["quantity"]}},
                 {"$inc": {"stock": -item["quantity"]}}, session=session,
             )
             if result.modified_count != 1:
                 raise HTTPException(409, f"Linh kiện {item['sku']} vừa hết hàng.")
-        now = datetime.now(timezone.utc).isoformat()
+            await record_order_movement(db, sku=item['sku'], quantity=item['quantity'], kind='sale',
+                                        order_code=order_code, actor_id=user.id, session=session, baseline_at=baseline_at)
+        now = datetime.now(timezone.utc)
         order = {
-            **identity, "order_code": order_code, "customer_email": user.email,
+            **identity, "schema_version": 2, "inventory_ledger_version": 1, "order_code": order_code, "customer_email": user.email,
             "shipping_address": payload.shipping_address.model_dump(), "items": snapshots,
             "total_amount": total, "status": "Chờ xác nhận", "payment_status": "Chưa thanh toán",
             "payment_method": payload.payment_method,
@@ -130,8 +139,29 @@ async def get_order_by_code(order_code: str, user: UserResponse = Depends(requir
     return order
 
 
-@router.patch("/{order_code}/status", dependencies=[Depends(require_admin)])
-async def update_order_status(order_code: str, status: str = Query(pattern="^(Chờ xác nhận|Đang giao|Đã giao|Đã hủy)$")):
+async def restore_order_stock(db, order, code, actor_id, session):
+    quantities = combine_items(order['items'])
+    for sku, quantity in quantities.items():
+        product = await db.products.find_one({'sku': sku}, session=session)
+        if product is None:
+            raise HTTPException(409, f'Không thể hoàn kho: SKU {sku} không còn tồn tại.')
+        stock = product.get('stock')
+        if type(stock) is not int or not 0 <= stock <= MAX_QUANTITY:
+            raise HTTPException(409, f'Tồn kho SKU {sku} không hợp lệ; cần kiểm tra dữ liệu.')
+        baseline_at = await ensure_opening_balance(db, product, session)
+        if product['stock'] + quantity > MAX_QUANTITY:
+            raise HTTPException(409, 'Hoàn kho vượt giới hạn số lượng.')
+        result = await db.products.update_one(
+            {'_id': product['_id'], 'stock': product['stock']}, {'$inc': {'stock': quantity}}, session=session)
+        if result.modified_count != 1:
+            raise HTTPException(409, 'Tồn kho vừa thay đổi khi hoàn hàng.')
+        await record_order_movement(db, sku=sku, quantity=quantity, kind='cancellation', order_code=code,
+                                    actor_id=actor_id, session=session, legacy=order.get('inventory_ledger_version') != 1,
+                                    baseline_at=baseline_at)
+
+
+@router.patch("/{order_code}/status")
+async def update_order_status(order_code: str, status: str = Query(pattern="^(Chờ xác nhận|Đang giao|Đã giao|Đã hủy)$"), user: UserResponse = Depends(require_admin)):
     # Cancellation restores stock in the same transaction.
     db = get_database()
     async def update(session):
@@ -145,16 +175,26 @@ async def update_order_status(order_code: str, status: str = Query(pattern="^(Ch
         if status not in transitions.get(old, set()):
             raise HTTPException(409, "Không thể chuyển trạng thái đơn hàng.")
         if status == "Đã hủy":
-            for item in order["items"]:
-                await db.products.update_one({"sku": item["sku"]}, {"$inc": {"stock": item["quantity"]}}, session=session)
+            await require_inventory_ready(db)
+            await restore_order_stock(db, order, order_code, user.id, session)
         changes = {"status": status}
+        if status == "Đã hủy":
+            changes['dates.cancelled_at'] = datetime.now(timezone.utc)
+            changes['cancelled_by'] = user.id
         if status == "Đã giao" and order.get("payment_method", "COD") == "COD":
             changes["payment_status"] = "Đã thanh toán"
-            changes["dates.paid_at"] = datetime.now(timezone.utc).isoformat()
-        await db.orders.update_one({"_id": order["_id"]}, {"$set": changes}, session=session)
+            changes["dates.paid_at"] = datetime.now(timezone.utc)
+        result = await db.orders.update_one({"_id": order["_id"], "status": old}, {"$set": changes}, session=session)
+        if result.modified_count != 1:
+            raise HTTPException(409, "Đơn hàng vừa thay đổi.")
         return {"order_code": order_code, "status": status}
-    async with await db.client.start_session() as session:
-        return await session.with_transaction(update)
+    try:
+        async with await db.client.start_session() as session:
+            return await session.with_transaction(update, read_concern=ReadConcern('snapshot'), write_concern=WriteConcern('majority'))
+    except OperationFailure as error:
+        if error.code in (20, 303):
+            raise HTTPException(503, 'Cập nhật đơn cần MongoDB Atlas hoặc replica set.') from None
+        raise
 
 
 @router.post("/{order_code}/cancel")
@@ -166,16 +206,16 @@ async def cancel_my_order(order_code: str, user: UserResponse = Depends(require_
         if order is None: raise HTTPException(404, "Không tìm thấy đơn hàng của bạn.")
         if order["status"] == "Đã hủy": return {"order_code": order_code, "status": "Đã hủy"}
         if order["status"] != "Chờ xác nhận": raise HTTPException(409, "Chỉ có thể hủy đơn đang chờ xác nhận.")
-        for item in order["items"]:
-            await db.products.update_one({"sku": item["sku"]}, {"$inc": {"stock": item["quantity"]}}, session=session)
+        await require_inventory_ready(db)
+        await restore_order_stock(db, order, order_code, user.id, session)
         result = await db.orders.update_one({"_id": order["_id"], "status": "Chờ xác nhận"}, {"$set": {
-            "status": "Đã hủy", "cancelled_by": user.id, "dates.cancelled_at": datetime.now(timezone.utc).isoformat(),
+            "status": "Đã hủy", "cancelled_by": user.id, "dates.cancelled_at": datetime.now(timezone.utc),
         }}, session=session)
         if result.modified_count != 1: raise HTTPException(409, "Đơn hàng vừa thay đổi. Vui lòng tải lại.")
         return {"order_code": order_code, "status": "Đã hủy"}
     try:
         async with await db.client.start_session() as session:
-            return await session.with_transaction(cancel)
+            return await session.with_transaction(cancel, read_concern=ReadConcern('snapshot'), write_concern=WriteConcern('majority'))
     except OperationFailure as error:
         if error.code in (20, 303): raise HTTPException(503, "Hủy đơn cần MongoDB Atlas hoặc replica set.") from None
         raise

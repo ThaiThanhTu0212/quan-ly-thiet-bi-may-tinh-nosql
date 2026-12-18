@@ -170,7 +170,8 @@ async def save_pc_build(payload: PCBuildSaveRequest, user: UserResponse = Depend
 
 @router.get("/builds", response_model=list[PCBuildResponse])
 async def get_saved_builds(limit: int = Query(10, ge=1, le=100), user: UserResponse = Depends(require_user)):
-    return await get_database().pc_builds.find({"user_id": user.id}, {"_id": 0}).limit(limit).to_list(limit)
+    cursor = get_database().pc_builds.find({"user_id": user.id}, {"_id": 0})
+    return await cursor.sort("_id", -1).limit(limit).to_list(limit)
 
 
 @router.get("/share/{build_code}", response_model=PCBuildResponse)

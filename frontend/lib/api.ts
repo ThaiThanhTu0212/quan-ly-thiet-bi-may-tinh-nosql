@@ -254,6 +254,9 @@ export function getBuildRecommendations(selection: Selection, signal?: AbortSign
 export function savePCBuild(build: { title: string; components: Record<string, string>; notes?: string }) {
   return apiRequest<SavedBuild>('/builder/share', { method: 'POST', body: JSON.stringify(build) });
 }
+export function getSavedBuilds(signal?: AbortSignal) {
+  return apiRequest<SavedBuild[]>('/builder/builds?limit=10', { signal });
+}
 export function getSharedBuild(code: string, signal?: AbortSignal) {
   return apiRequest<SavedBuild>('/builder/share/' + encodeURIComponent(code), { signal });
 }

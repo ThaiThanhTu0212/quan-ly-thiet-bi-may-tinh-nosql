@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from starlette.concurrency import run_in_threadpool
 from uuid import uuid4
 from pydantic import BaseModel, Field, ConfigDict, ValidationInfo, field_validator
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError, OperationFailure
 from app.database.connection import get_database
-from app.models.product import ProductBase
+from app.models.product import ProductBase, decode_catalog_price
 from app.routers.auth import check_origin, require_admin
 from app.routers.orders import get_orders, update_order_status
 from app.models.user import UserResponse
@@ -87,6 +88,14 @@ class ProductCreate(ProductWrite):
 
 class ProductUpdate(ProductWrite):
     stock: int | None = Field(default=None, ge=0, le=MAX_QUANTITY, strict=True)
+    price: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @field_validator('price')
+    @classmethod
+    def reject_null_price(cls, value):
+        if value is None:
+            raise ValueError('Giá bán không được để trống.')
+        return value
 
 
 @router.post("/products", status_code=201)
@@ -108,6 +117,8 @@ async def create_product(payload: ProductCreate, user: UserResponse = Depends(re
             return same_creation(existing)
         if await ledger_collection(db).find_one({'sku': payload.sku}, session=session):
             raise HTTPException(409, 'SKU đã có lịch sử kho, không được tái sử dụng.')
+        if await db.product_price_history.find_one({'sku': payload.sku}, {'_id': 1}, session=session):
+            raise HTTPException(409, 'SKU đã có lịch sử giá, không được tái sử dụng.')
         now = datetime.now(timezone.utc)
         doc = {**data, 'inventory_ledger_version': 1, 'inventory_baseline_at': now,
                'creation_request_id': payload.request_id, 'creation_actor_id': user.id,
@@ -138,20 +149,61 @@ async def edit_product(sku: str, payload: ProductUpdate):
     if sku != payload.sku:
         raise HTTPException(422, "Không được đổi SKU của linh kiện.")
     db = get_database()
-    product = await db.products.find_one({'sku': sku})
-    if product is None:
-        raise HTTPException(404, 'Không tìm thấy linh kiện.')
-    if payload.stock is not None and payload.stock != product['stock']:
-        raise HTTPException(409, 'Không sửa tồn kho tại đây. Hãy dùng chức năng nhập/điều chỉnh kho.')
-    changes = payload.model_dump(exclude={'stock'})
-    query = {'sku': sku}
-    if payload.stock is not None:
-        query['stock'] = product['stock']
-    result = await db.products.update_one(query, {'$set': changes})
-    if not result.matched_count:
-        raise HTTPException(409, 'Sản phẩm vừa thay đổi. Vui lòng tải lại.')
-    return await db.products.find_one({'sku': sku}, {'_id': 0, 'creation_payload_hash': 0,
-                                                           'creation_actor_id': 0, 'creation_request_id': 0})
+    changes = payload.model_dump(exclude={'stock', 'price'})
+    requested_price = payload.price
+    projection = {'_id': 0, 'creation_payload_hash': 0, 'creation_actor_id': 0, 'creation_request_id': 0}
+
+    async def current_product(session=None):
+        product = await db.products.find_one({'sku': sku}, session=session)
+        if product is None:
+            raise HTTPException(404, 'Không tìm thấy linh kiện.')
+        if payload.stock is not None and payload.stock != product['stock']:
+            raise HTTPException(409, 'Không sửa tồn kho tại đây. Hãy dùng chức năng nhập/điều chỉnh kho.')
+        return product
+
+    current = await current_product()
+    if requested_price is None or requested_price == decode_catalog_price(current['price']):
+        query = {'_id': current['_id']}
+        if payload.stock is not None:
+            query['stock'] = payload.stock
+        updated = await db.products.find_one_and_update(
+            query, {'$set': changes}, projection=projection, return_document=ReturnDocument.AFTER,
+        )
+        if updated is None:
+            raise HTTPException(409, 'Sản phẩm vừa thay đổi. Vui lòng tải lại.')
+        updated['price'] = decode_catalog_price(updated['price'])
+        return updated
+
+    async def edit_with_price(session):
+        product = await current_product(session)
+        old_price = product['price']
+        price_changed = requested_price != decode_catalog_price(old_price)
+        fields = {**changes, 'price': requested_price} if price_changed else changes
+        updated = await db.products.find_one_and_update(
+            {'_id': product['_id']}, {'$set': fields}, projection=projection,
+            return_document=ReturnDocument.AFTER, session=session,
+        )
+        if updated is None:
+            raise HTTPException(409, 'Sản phẩm vừa thay đổi. Vui lòng tải lại.')
+        if price_changed:
+            await db.product_price_history.insert_one({
+                'sku': sku, 'old_price': old_price, 'new_price': requested_price,
+                'changed_at': datetime.now(timezone.utc),
+            }, session=session)
+        updated['price'] = decode_catalog_price(updated['price'])
+        return updated
+
+    try:
+        async with await db.client.start_session() as session:
+            return await session.with_transaction(
+                edit_with_price, read_concern=ReadConcern('snapshot'), write_concern=WriteConcern('majority'),
+            )
+    except OperationFailure as error:
+        if error.code in (20, 303):
+            raise HTTPException(503, 'Đổi giá cần MongoDB Atlas hoặc replica set.') from None
+        if error.code == 121:
+            raise HTTPException(500, 'Không thể lưu thay đổi giá. Vui lòng thử lại.') from None
+        raise
 
 
 @router.delete("/products/{sku}")

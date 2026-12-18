@@ -1,12 +1,13 @@
 """
 Module: schema_validation.py
 Nhiệm vụ:
-1. Định nghĩa chuẩn $jsonSchema validation cho 5 collections trong MongoDB:
+1. Định nghĩa chuẩn $jsonSchema validation cho các collection trong MongoDB:
    - products: Specs đa hình, Wildcard Index specs.$**, Text Index name
    - orders: Snapshot Pattern (items nhúng), trạng thái enum chuẩn
    - users: Giỏ hàng nhúng (cart), role enum
    - pc_builds: Snapshot các linh kiện trong bộ PC, estimated_wattage
    - locations: Mô hình phân cấp nhúng Tỉnh -> Huyện -> Xã
+   - product_price_history: Các lần thay đổi giá theo mã SKU
 2. Hàm setup_database_schema(db): Tạo hoặc cập nhật validator và đánh toàn bộ Indexes.
 """
 
@@ -15,9 +16,11 @@ from typing import Dict, Any
 if __package__:
     from .inventory_schema import INVENTORY_MOVEMENT_SCHEMA, create_inventory_indexes
     from .order_schema import versioned_order_schema
+    from .price_history_schema import PRODUCT_PRICE_HISTORY_SCHEMA, PRICE_HISTORY_INDEX, PRICE_HISTORY_INDEX_NAME
 else:
     from inventory_schema import INVENTORY_MOVEMENT_SCHEMA, create_inventory_indexes
     from order_schema import versioned_order_schema
+    from price_history_schema import PRODUCT_PRICE_HISTORY_SCHEMA, PRICE_HISTORY_INDEX, PRICE_HISTORY_INDEX_NAME
 
 # ==============================================================================
 # 1. $jsonSchema CHO COLLECTION "products"
@@ -319,6 +322,7 @@ COLLECTION_SCHEMAS = {
     "pc_builds": PC_BUILD_SCHEMA,
     "locations": LOCATION_SCHEMA,
     "inventory_movements": INVENTORY_MOVEMENT_SCHEMA,
+    "product_price_history": PRODUCT_PRICE_HISTORY_SCHEMA,
 }
 
 
@@ -335,7 +339,7 @@ def apply_collection_validators(db):
             db.command({
                 "collMod": coll_name,
                 "validator": schema,
-                "validationLevel": "strict" if coll_name == "inventory_movements" else "moderate",
+                "validationLevel": "strict" if coll_name in {"inventory_movements", "product_price_history"} else "moderate",
                 "validationAction": "error",
             })
             print(f" [V] Updated validator for existing collection '{coll_name}'.")
@@ -348,6 +352,7 @@ def create_all_indexes(db):
     - Unique Indexes cho sku, email, username
     """
     create_inventory_indexes(db)
+    db.product_price_history.create_index(PRICE_HISTORY_INDEX, name=PRICE_HISTORY_INDEX_NAME)
     # 1. Indexes cho 'products'
     # Wildcard Index trên "specs.$**" giúp lọc theo bất kỳ thông số kỹ thuật nào
     db.products.create_index([("specs.$**", 1)], name="idx_wildcard_specs")

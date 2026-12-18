@@ -25,6 +25,14 @@ export interface Product {
   specs: Record<string, any>;
 }
 
+export interface ProductPriceChange {
+  id: string;
+  sku: string;
+  old_price: number;
+  new_price: number;
+  changed_at: string;
+}
+
 export interface ProductListResponse {
   total: number;
   items: Product[];
@@ -182,6 +190,10 @@ export async function getProductBySku(sku: string, signal?: AbortSignal): Promis
   const res = await fetch(`${API_BASE_URL}/products/${encodeURIComponent(sku)}`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error(`Không tìm thấy linh kiện: ${sku}`);
   return res.json();
+}
+
+export function getProductPriceHistory(sku: string, signal?: AbortSignal) {
+  return apiRequest<ProductPriceChange[]>('/products/' + encodeURIComponent(sku) + '/price-history', { signal });
 }
 
 export async function getBestSellers(signal?: AbortSignal): Promise<Product[]> {

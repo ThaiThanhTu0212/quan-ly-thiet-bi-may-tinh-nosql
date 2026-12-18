@@ -89,24 +89,66 @@
   gap: 1rem;
 }
 
+.shortcutEntry { --shortcut-hue: 196; min-width: 0; }
+.shortcutEntry:nth-child(2) { --shortcut-hue: 262; }
+.shortcutEntry:nth-child(3) { --shortcut-hue: 320; }
+
 .shortcut {
+  --shortcut-color: hsl(var(--shortcut-hue) 67% var(--shortcut-tone, 77%));
+  --shortcut-glow: hsl(var(--shortcut-hue) 82% 61% / .19);
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  height: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: .85rem;
   min-height: 5.25rem;
   padding: .9rem 1rem;
-  border-top: 1px solid var(--home-line);
-  border-bottom: 1px solid var(--home-line);
+  overflow: hidden;
+  border: 1px solid var(--home-line);
+  border-radius: .9rem;
   color: var(--home-heading);
   background: linear-gradient(105deg, var(--home-surface), transparent);
-  transition: background-color .25s, border-color .25s;
+  transition: background-color .25s, border-color .25s, transform .25s ease, box-shadow .25s;
 }
 
-.shortcut:hover {
-  border-color: var(--home-accent);
-  background-color: var(--home-raised);
+:global(html[data-theme='light']) .shortcut { --shortcut-tone: 35%; }
+
+.shortcut::before, .shortcut::after {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  content: '';
 }
+
+.shortcut::before {
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse at 20% 110%, var(--shortcut-glow), transparent 76%);
+  transition: opacity .3s ease;
+}
+
+.shortcut::after {
+  right: .9rem;
+  bottom: 0;
+  left: .9rem;
+  height: 2px;
+  background: linear-gradient(90deg, var(--shortcut-color), transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform .37s cubic-bezier(.2, .8, .25, 1);
+}
+
+.shortcut:is(:hover, :focus-visible) {
+  border-color: var(--shortcut-color);
+  background-color: var(--home-raised);
+  box-shadow: 0 .75rem 1.35rem -.8rem var(--shortcut-color);
+  transform: translateY(-.25rem);
+}
+
+.shortcut:is(:hover, :focus-visible)::before { opacity: 1; }
+.shortcut:is(:hover, :focus-visible)::after { transform: scaleX(1); }
 
 .shortcutIcon {
   display: grid;
@@ -115,19 +157,24 @@
   place-items: center;
   border: 1px solid var(--home-line);
   border-radius: .85rem;
-  color: var(--home-accent);
+  color: var(--shortcut-color);
   background: var(--home-raised);
   transition: transform .3s cubic-bezier(.2, .8, .25, 1);
 }
 
-.shortcut:hover .shortcutIcon {
-  transform: perspective(10rem) rotateY(-24deg) translateY(-2px);
+.shortcut:is(:hover, :focus-visible) .shortcutIcon {
+  transform: perspective(10rem) translateY(-2px) rotateY(-21deg) rotateZ(-7deg) scale(1.08);
 }
 
 .shortcutLabel, .shortcutDescription { display: block; }
 .shortcutLabel { font-size: .9375rem; font-weight: 650; }
 .shortcutDescription { margin-top: .2rem; color: var(--home-muted); font-size: .8rem; }
-.shortcutArrow { color: var(--home-accent); }
+.shortcutArrow {
+  color: var(--shortcut-color);
+  transition: transform .28s cubic-bezier(.2, .8, .25, 1);
+}
+
+.shortcut:is(:hover, :focus-visible) .shortcutArrow { transform: translate(.2rem, -.2rem); }
 
 .categoryGallery {
   display: grid;
@@ -320,7 +367,7 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .pickGrid > li, .bestItem, .shortcut {
+    .pickGrid > li, .bestItem, .shortcutEntry {
       --entry-x: clamp(1.7rem, 7vw, 7rem);
       --entry-angle: -13deg;
       animation: enter-from-side linear both;
@@ -328,7 +375,7 @@
       animation-range: entry 0% entry 100%;
     }
 
-    .pickGrid > li:nth-child(odd), .bestItem:nth-child(odd), .shortcut:nth-child(odd) {
+    .pickGrid > li:nth-child(odd), .bestItem:nth-child(odd), .shortcutEntry:nth-child(odd) {
       --entry-x: clamp(-7rem, -7vw, -1.7rem);
       --entry-angle: 13deg;
     }
@@ -340,7 +387,7 @@
     }
 
     .pickGrid > li:focus-within, .bestItem:focus-within,
-    .shortcut:focus-visible, .pickHeading:focus-within, .promotion:focus-visible,
+    .shortcutEntry:focus-within, .pickHeading:focus-within, .promotion:focus-visible,
     .discovery:focus-within, .help:focus-within {
       animation: none;
     }
@@ -361,6 +408,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .shortcut, .shortcutIcon, .pickCard, .pickImage { transition: none; }
-  .shortcut:hover .shortcutIcon, .pickCard:hover, .pickCard:hover .pickImage { transform: none; }
+  .shortcut, .shortcut::before, .shortcut::after, .shortcutIcon, .shortcutArrow, .pickCard, .pickImage { transition: none; }
+  .shortcut:is(:hover, :focus-visible),
+  .shortcut:is(:hover, :focus-visible) :is(.shortcutIcon, .shortcutArrow),
+  .pickCard:hover, .pickCard:hover .pickImage { transform: none; }
 }

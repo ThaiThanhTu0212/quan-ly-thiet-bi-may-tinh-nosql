@@ -26,7 +26,7 @@
   border-radius: 50%;
   opacity: 0;
   transform: translate3d(var(--light-x, 0px), var(--light-y, 0px), 0) translate(-50%, -50%);
-  transition: opacity .24s ease;
+  transition: opacity .9s ease-out;
 }
 
 .light {
@@ -58,8 +58,8 @@
     transparent 55%);
 }
 
-.layer[data-visible] :is(.light, .trail) { opacity: 1; }
-.layer[data-trailing] .trail { transition: transform .16s cubic-bezier(.23, .8, .36, 1), opacity .24s ease; }
+.layer[data-visible] :is(.light, .trail) { opacity: 1; transition-duration: .18s; }
+.layer[data-trailing] .trail { transition: transform .16s cubic-bezier(.23, .8, .36, 1), opacity .18s ease; }
 
 @media (prefers-reduced-motion: reduce), (hover: none) {
   .layer { display: none; }

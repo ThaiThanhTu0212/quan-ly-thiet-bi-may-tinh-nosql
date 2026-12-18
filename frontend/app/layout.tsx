@@ -4,6 +4,7 @@ import '@fontsource-variable/inter';
 import './globals.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import AmbientPointer from '@/components/AmbientPointer';
 import { SessionProvider } from '@/components/SessionProvider';
 import { ProductModalProvider } from '@/components/ProductModalProvider';
 import { CartProvider } from '@/components/CartProvider';
@@ -26,6 +27,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
       </head>
       <body className="bg-slate-950 text-slate-100 flex flex-col min-h-screen">
+        <AmbientPointer />
         <SessionProvider>
           <CartProvider>
           <ComparisonProvider>

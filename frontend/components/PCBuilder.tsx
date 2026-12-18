@@ -9,6 +9,7 @@ import { useSession } from '@/components/SessionProvider';
 import CompatibilityBanner from '@/components/CompatibilityBanner';
 import AnimatedBuildTotal from '@/components/AnimatedBuildTotal';
 import { buildSlots as slots } from '@/lib/build-slots';
+import { buildSharePath } from '@/lib/build-share';
 import motion from './StoreMotion.module.css';
 
 const money = (price: number) => price.toLocaleString('vi-VN') + ' ₫';
@@ -121,7 +122,7 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
     try {
       setCopied(false);
       const saved = await savePCBuild({ title, components: Object.fromEntries(Object.entries(selection).filter(([, sku]) => sku)) });
-      setShareUrl(window.location.origin + '/build-pc?share=' + encodeURIComponent(saved.build_code));
+      setShareUrl(window.location.origin + buildSharePath(saved.build_code));
     } catch (err) { setActionError((err as Error).message); }
     finally { locked.current = false; setSaving(false); }
   }

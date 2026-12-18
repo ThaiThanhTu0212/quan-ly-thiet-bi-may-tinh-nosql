@@ -1,0 +1,66 @@
+.layer {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  --light-size: min(29rem, 88vw);
+  --grid-size: 2.15rem;
+  --light-strength: .27;
+  --light-luminance: 64%;
+  --grid-strength: .66;
+}
+
+:global(html[data-theme='light']) .layer {
+  --light-strength: .15;
+  --light-luminance: 43%;
+  --grid-strength: .47;
+}
+
+.light, .trail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--light-size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate3d(var(--light-x, 0px), var(--light-y, 0px), 0) translate(-50%, -50%);
+  transition: opacity .9s ease-out;
+}
+
+.light {
+  background: radial-gradient(circle,
+    hsl(var(--light-hue, 240) 94% var(--light-luminance) / var(--light-strength)),
+    transparent 64%);
+}
+
+.light::after {
+  --grid-ink: hsl(var(--light-hue, 240) 94% var(--light-luminance) / var(--grid-strength));
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid-ink) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-ink) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+  /* Keep the grid anchored to the viewport. Only the lit area follows the cursor. */
+  background-position:
+    calc(var(--light-size) / 2 - var(--light-x, 0px))
+    calc(var(--light-size) / 2 - var(--light-y, 0px));
+  mask-image: radial-gradient(circle, #000 5%, #0009 34%, transparent 62%);
+  content: '';
+}
+
+.trail {
+  width: calc(var(--light-size) * .84);
+  background: radial-gradient(circle,
+    hsl(var(--light-hue, 240) 88% var(--light-luminance) / calc(var(--light-strength) * .65)),
+    transparent 55%);
+}
+
+.layer[data-visible] :is(.light, .trail) { opacity: 1; transition-duration: .18s; }
+.layer[data-trailing] .trail { transition: transform .16s cubic-bezier(.23, .8, .36, 1), opacity .18s ease; }
+
+@media (prefers-reduced-motion: reduce), (hover: none) {
+  .layer { display: none; }
+}

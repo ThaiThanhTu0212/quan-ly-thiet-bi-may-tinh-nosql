@@ -8,6 +8,7 @@ import { useSession } from '@/components/SessionProvider';
 import { useCart } from '@/components/CartProvider';
 import ProductImage from '@/components/ProductImage';
 import ProductCard from '@/components/ProductCard';
+import ProductPriceHistory from '@/components/ProductPriceHistory';
 import { CompareToggle } from '@/components/ComparisonProvider';
 
 const money = (value: number) => value.toLocaleString('vi-VN') + ' đ';
@@ -88,6 +89,7 @@ export default function ProductDetails({ sku }: { sku: string }) {
           </section>
         </div>
         <div className="grid gap-6 lg:grid-cols-2"><section className="rounded-xl border border-slate-800 bg-slate-900 p-5"><h2 className="mb-4 text-xl font-semibold">Thông số kỹ thuật</h2><dl className="divide-y divide-slate-800">{Object.entries(product.specs).map(([key,value])=><div key={key} className="grid grid-cols-2 gap-4 py-3 text-sm"><dt className="text-slate-400">{specLabel(product.category.id,key)}</dt><dd className="break-words">{specValue(value)}</dd></div>)}</dl>{!Object.keys(product.specs).length&&<p className="text-sm text-slate-400">Thông số đang được cập nhật.</p>}</section><section className="rounded-xl border border-slate-800 bg-slate-900 p-5"><h2 className="mb-4 text-xl font-semibold">Mô tả sản phẩm</h2><p className="whitespace-pre-line text-sm leading-7 text-slate-300">{product.description||'Mô tả đang được cập nhật.'}</p></section></div>
+        <ProductPriceHistory sku={product.sku} />
         <section><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-semibold">Linh kiện cùng loại</h2><Link href={'/products?category_id='+encodeURIComponent(product.category.id)} className="text-sm text-sky-300">Xem tất cả</Link></div>{relatedError?<p className="text-sm text-slate-400">{relatedError}</p>:related.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{related.map(p=><ProductCard key={p.sku} product={p}/>)}</div>:<p className="text-sm text-slate-400">Chưa có thêm linh kiện cùng loại.</p>}</section>
         <dialog ref={zoom} aria-label="Ảnh phóng to" className="w-[calc(100%-2rem)] max-w-5xl rounded-2xl border border-slate-700 bg-slate-950 p-4 text-white backdrop:bg-black/80"><form method="dialog" className="mb-3 flex justify-end"><button className="rounded-lg border border-slate-600 px-4 py-2" aria-label="Đóng ảnh phóng to">Đóng ✕</button></form><ProductImage src={product.images[activeImage]} alt={product.name} className="max-h-[75vh] w-full rounded-lg bg-white object-contain"/></dialog>
       </>}

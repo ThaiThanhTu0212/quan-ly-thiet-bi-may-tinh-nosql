@@ -12,14 +12,16 @@ export default function HomeShortcuts() {
   return (
     <nav aria-label="Lối tắt mua linh kiện" className={styles.shortcuts}>
       {shortcuts.map(({ href, label, description, icon: Icon }) => (
-        <Link key={href} href={href} className={styles.shortcut}>
-          <span className={styles.shortcutIcon}><Icon size={22} aria-hidden="true" /></span>
-          <span>
-            <span className={styles.shortcutLabel}>{label}</span>
-            <span className={styles.shortcutDescription}>{description}</span>
-          </span>
-          <ArrowUpRight size={17} className={styles.shortcutArrow} aria-hidden="true" />
-        </Link>
+        <div key={href} className={styles.shortcutEntry}>
+          <Link href={href} className={styles.shortcut}>
+            <span className={styles.shortcutIcon}><Icon size={22} aria-hidden="true" /></span>
+            <span>
+              <span className={styles.shortcutLabel}>{label}</span>
+              <span className={styles.shortcutDescription}>{description}</span>
+            </span>
+            <ArrowUpRight size={17} className={styles.shortcutArrow} aria-hidden="true" />
+          </Link>
+        </div>
       ))}
     </nav>
   );

@@ -1,14 +1,17 @@
 'use client';
 import ProductImage from '@/components/ProductImage';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { checkPCCompatibility, getBuildRecommendations, type BuildRecommendation, getProducts, getSharedBuild, savePCBuild, type CompatibilityResponse, type Product, type Selection } from '@/lib/api';
 import { useCart } from '@/components/CartProvider';
 import { useSession } from '@/components/SessionProvider';
 import CompatibilityBanner from '@/components/CompatibilityBanner';
 import AnimatedBuildTotal from '@/components/AnimatedBuildTotal';
+import BuildProductPicker from '@/components/BuildProductPicker';
+import { buildStatusLabels, groupBuildOptions, visibleBuildOptions } from '@/lib/build-options';
 import { buildSlots as slots } from '@/lib/build-slots';
+import { buildSharePath } from '@/lib/build-share';
 import motion from './StoreMotion.module.css';
 
 const money = (price: number) => price.toLocaleString('vi-VN') + ' ₫';
@@ -35,6 +38,10 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
   const [suggesting,setSuggesting] = useState(false);
   const [suggestionError,setSuggestionError] = useState('');
   const [showAll,setShowAll] = useState(false);
+  const groupedOptions = useMemo(() => groupBuildOptions(products, suggestions), [products, suggestions]);
+  const visibleBySlot = useMemo(() => new Map(slots.map(([slot]) => [
+    slot, visibleBuildOptions(groupedOptions.get(slot) ?? [], selection[slot], Boolean(suggestions?.[slot]), showAll),
+  ] as const)), [groupedOptions, selection, suggestions, showAll]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -121,7 +128,7 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
     try {
       setCopied(false);
       const saved = await savePCBuild({ title, components: Object.fromEntries(Object.entries(selection).filter(([, sku]) => sku)) });
-      setShareUrl(window.location.origin + '/build-pc?share=' + encodeURIComponent(saved.build_code));
+      setShareUrl(window.location.origin + buildSharePath(saved.build_code));
     } catch (err) { setActionError((err as Error).message); }
     finally { locked.current = false; setSaving(false); }
   }
@@ -137,59 +144,55 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
   const outOfStock = chosen.some(sku => !products.some(p => p.sku === sku && p.stock > 0));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-8">
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-8 sm:px-6">
       <div className="flex flex-wrap justify-between gap-3"><h1 className="text-3xl font-bold">Build PC</h1>
         <button onClick={() => { setResult(null); setChecking(true); setSelection({}); setShareUrl(''); }} className="text-sm text-slate-400 hover:text-white">Đặt lại cấu hình</button>
       </div>
+      {ready && <a href="#build-product-picker" className="inline-block text-sm font-semibold text-sky-300 underline lg:hidden">Tìm và lọc linh kiện gợi ý</a>}
       {shareCode && <p className="text-sm text-sky-300">Đang xem cấu hình chia sẻ. Giá và tồn kho được cập nhật theo danh mục hiện tại.</p>}
       {loading && <p role="status">Đang tải linh kiện…</p>}
       {error && <p role="alert" className="text-rose-300">{error} <button onClick={() => setRetry(retry + 1)} className="underline">Thử lại</button></p>}
       {ready && (
         <>
-          <div className="space-y-2 rounded-xl border border-sky-900 bg-sky-950/20 p-4">
-            <h2 className="font-semibold">Gợi ý theo cấu hình đang chọn</h2>
-            <p className="text-sm text-slate-400">Ưu tiên linh kiện còn hàng và phù hợp với socket, RAM, kích thước case, công suất nguồn. Không tự xóa linh kiện bạn đã chọn.</p>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showAll} onChange={e=>setShowAll(e.target.checked)}/>Hiển thị cả linh kiện xung đột, hết hàng hoặc thiếu thông số</label>
-            {suggesting&&<p role="status" className="text-sm text-sky-300">Đang cập nhật gợi ý…</p>}
-            {suggestionError&&<p role="alert" className="text-sm text-amber-300">Không tải được gợi ý: {suggestionError}. Danh sách đầy đủ vẫn hiển thị; hãy kiểm tra cảnh báo cấu hình.</p>}
-          </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            {slots.map(([slot, category, label]) => {
-              const product = products.find(item => item.sku === selection[slot]);
-              const recommendations = suggestions?.[slot];
-              const rank = {compatible:0,warning:1,unknown:2,incompatible:3,out_of_stock:4};
-              const labels = {compatible:'Phù hợp',warning:'Có lưu ý',unknown:'Thiếu thông số',incompatible:'Xung đột',out_of_stock:'Hết hàng'};
-              const candidates = products.filter(item=>item.category.id===category).map(item=>({item,rec:recommendations?.find(r=>r.sku===item.sku)}))
-                .sort((a,b)=>(rank[a.rec?.status??'unknown']-rank[b.rec?.status??'unknown'])||a.item.price-b.item.price||a.item.sku.localeCompare(b.item.sku));
-              const visible = candidates.filter(({item,rec})=>showAll||!recommendations||item.sku===selection[slot]||rec?.status==='compatible'||rec?.status==='warning');
-              const chosenRecommendation = recommendations?.find(r=>r.sku===selection[slot]);
-              const slotStatus = chosenRecommendation?.status;
-              const slotBorder = slotStatus === 'incompatible' || slotStatus === 'out_of_stock'
-                ? 'border-rose-800' : slotStatus === 'warning' || slotStatus === 'unknown' ? 'border-amber-800' : 'border-sky-800';
-              return (
-                <div key={slot} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
-                  <label className="block space-y-2"><span className="font-semibold">{label}</span>
-                    <select disabled={suggesting} value={selection[slot] ?? ''} onChange={e => select(slot, e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
-                      <option value="">Chọn {label}</option>
-                      {selection[slot] && !product && <option value={selection[slot]}>{selection[slot]} · Đã ngừng bán</option>}
-                      {visible.map(({item,rec}) => <option key={item.sku} value={item.sku}>{item.name} — {money(item.price)}{rec?' — '+labels[rec.status]:item.stock?'':' — Hết hàng'}</option>)}
-                    </select>
-                  </label>
-                  {!visible.length&&<p className="text-xs text-amber-300">Chưa có lựa chọn phù hợp. Bật hiển thị tất cả để xem lý do hoặc thay đổi linh kiện khác.</p>}
-                  {recommendations&&candidates.length>visible.length&&<p className="text-xs text-slate-400">Đang ẩn {candidates.length-visible.length} linh kiện chưa phù hợp, thiếu thông số hoặc hết hàng.</p>}
-                  {chosenRecommendation&&<ul className={'list-inside list-disc space-y-1 text-xs '+(chosenRecommendation.status==='incompatible'||chosenRecommendation.status==='out_of_stock'?'text-rose-300':chosenRecommendation.status==='unknown'||chosenRecommendation.status==='warning'?'text-amber-300':'text-emerald-300')}>{chosenRecommendation.reasons.map((reason,i)=><li key={i}>{reason}</li>)}</ul>}
-                  {product && <div key={product.sku} className={motion.slotArrival + ' flex items-center gap-3 rounded-lg border bg-slate-950 p-2 ' + slotBorder}>
-                    <ProductImage src={product.images?.[0]} alt="" className="h-14 w-14 shrink-0 rounded bg-white object-contain" />
-                    <div className="text-xs text-slate-400">
-                      <p className="mb-1 font-semibold text-slate-100">{product.name}</p>
-                      <p>{[product.specs.socket, product.specs.ram_type, product.specs.capacity_gb && product.specs.capacity_gb + ' GB'].filter(Boolean).join(' · ')}</p>
-                      <p>{product.stock ? 'Còn ' + product.stock + ' sản phẩm' : 'Hết hàng'}</p>
-                    </div>
-                  </div>}
-                </div>
-              );
-            })}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)]">
+            <div className="grid gap-4 md:grid-cols-2">
+              {slots.map(([slot, , label]) => {
+                const product = products.find(item => item.sku === selection[slot]);
+                const recommendations = suggestions?.[slot];
+                const candidates = groupedOptions.get(slot) ?? [];
+                const visible = visibleBySlot.get(slot) ?? [];
+                const chosenRecommendation = recommendations?.find(r=>r.sku===selection[slot]);
+                const slotStatus = chosenRecommendation?.status;
+                const slotBorder = slotStatus === 'incompatible' || slotStatus === 'out_of_stock'
+                  ? 'border-rose-800' : slotStatus === 'warning' || slotStatus === 'unknown' ? 'border-amber-800' : 'border-sky-800';
+                return (
+                  <div key={slot} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                    <label className="block space-y-2"><span className="font-semibold">{label}</span>
+                      <select disabled={suggesting} value={selection[slot] ?? ''} onChange={e => select(slot, e.target.value)}
+                        className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
+                        <option value="">Chọn {label}</option>
+                        {selection[slot] && !product && <option value={selection[slot]}>{selection[slot]} · Đã ngừng bán</option>}
+                        {visible.map(({item,rec}) => <option key={item.sku} value={item.sku}>{item.name} — {money(item.price)}{rec?' — '+buildStatusLabels[rec.status]:item.stock?'':' — Hết hàng'}</option>)}
+                      </select>
+                    </label>
+                    {!visible.length&&<p className="text-xs text-amber-300">Chưa có lựa chọn phù hợp. Bật hiển thị tất cả để xem lý do hoặc thay đổi linh kiện khác.</p>}
+                    {recommendations&&candidates.length>visible.length&&<p className="text-xs text-slate-400">Đang ẩn {candidates.length-visible.length} linh kiện chưa phù hợp, thiếu thông số hoặc hết hàng.</p>}
+                    {chosenRecommendation&&<ul className={'list-inside list-disc space-y-1 text-xs '+(chosenRecommendation.status==='incompatible'||chosenRecommendation.status==='out_of_stock'?'text-rose-300':chosenRecommendation.status==='unknown'||chosenRecommendation.status==='warning'?'text-amber-300':'text-emerald-300')}>{chosenRecommendation.reasons.map((reason,i)=><li key={i}>{reason}</li>)}</ul>}
+                    {product && <div key={product.sku} className={motion.slotArrival + ' flex items-center gap-3 rounded-lg border bg-slate-950 p-2 ' + slotBorder}>
+                      <ProductImage src={product.images?.[0]} alt="" className="h-14 w-14 shrink-0 rounded bg-white object-contain" />
+                      <div className="text-xs text-slate-400">
+                        <p className="mb-1 font-semibold text-slate-100">{product.name}</p>
+                        <p>{[product.specs.socket, product.specs.ram_type, product.specs.capacity_gb && product.specs.capacity_gb + ' GB'].filter(Boolean).join(' · ')}</p>
+                        <p>{product.stock ? 'Còn ' + product.stock + ' sản phẩm' : 'Hết hàng'}</p>
+                      </div>
+                    </div>}
+                  </div>
+                );
+              })}
+            </div>
+            <BuildProductPicker options={Array.from(visibleBySlot.values()).flat()}
+              allOptions={Array.from(groupedOptions.values()).flat()} selection={selection} suggesting={suggesting}
+              suggestionError={suggestionError} showAll={showAll} onShowAll={setShowAll} onSelect={select} />
           </div>
           <CompatibilityBanner data={result} loading={checking} />
           <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">

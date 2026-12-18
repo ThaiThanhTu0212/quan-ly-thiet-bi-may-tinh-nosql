@@ -1,5 +1,15 @@
-from typing import Dict, Any, List, Optional
-from pydantic import BaseModel, Field
+from datetime import datetime
+from typing import Annotated, Dict, Any, List, Optional
+
+from bson.decimal128 import Decimal128
+from pydantic import BaseModel, BeforeValidator, Field
+
+
+def decode_catalog_price(value):
+    return float(value.to_decimal()) if isinstance(value, Decimal128) else value
+
+
+CatalogPrice = Annotated[float, BeforeValidator(decode_catalog_price)]
 
 class CategoryEmbedded(BaseModel):
     id: str
@@ -14,7 +24,7 @@ class ProductBase(BaseModel):
     name: str
     category: CategoryEmbedded
     brand: BrandEmbedded
-    price: float
+    price: CatalogPrice
     stock: int = 0
     min_stock_alert: int = 5
     images: List[str] = []
@@ -23,6 +33,14 @@ class ProductBase(BaseModel):
 
 class ProductResponse(ProductBase):
     id: Optional[str] = None
+
+
+class ProductPriceChange(BaseModel):
+    id: str
+    sku: str
+    old_price: CatalogPrice
+    new_price: CatalogPrice
+    changed_at: datetime
 
 
 class FacetBucket(BaseModel):

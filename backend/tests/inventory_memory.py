@@ -92,6 +92,16 @@ class Collection:
                 for key, value in update.get('$inc', {}).items(): set_field(doc, key, doc.get(key, 0) + value)
                 return SimpleNamespace(matched_count=1, modified_count=int(old != doc))
         return SimpleNamespace(matched_count=0, modified_count=0)
+
+    async def find_one_and_update(self, query, update, projection=None, return_document=False, **kwargs):
+        original = await self.find_one(query, projection)
+        if original is None:
+            return None
+        document = next(doc for doc in self.documents if matches(doc, query))
+        await self.update_one(query, update, **kwargs)
+        if not return_document:
+            return original
+        return {key: copy.deepcopy(value) for key, value in document.items() if not projection or projection.get(key, 1)}
     async def delete_one(self, query, **kwargs):
         for doc in self.documents:
             if matches(doc, query): self.documents.remove(doc); return SimpleNamespace(deleted_count=1)
@@ -101,7 +111,7 @@ class Collection:
 class MemoryDatabase:
     def __init__(self):
         self.data, self.fail_on = {}, None
-        for name in ('products', 'orders', 'users', 'locations', 'inventory_movements'):
+        for name in ('products', 'orders', 'users', 'locations', 'inventory_movements', 'product_price_history'):
             self.data[name] = []
             setattr(self, name, Collection(self, name))
         self.client = self

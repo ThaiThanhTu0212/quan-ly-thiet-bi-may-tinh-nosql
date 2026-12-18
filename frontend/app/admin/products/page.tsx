@@ -11,6 +11,7 @@ const categories = [['LSP01','CPU'],['LSP02','Mainboard'],['LSP03','RAM'],['LSP0
 const field = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-2';
 export default function ProductsAdmin() {
   const createRequest=useRef<string | null>(null);
+  const initialPrice = useRef<number | undefined>(undefined);
   const [brands,setBrands]=useState<{id:string;name:string}[]>([]), [customBrand,setCustomBrand]=useState(false), [brandError,setBrandError]=useState(''), [specsValid,setSpecsValid]=useState(true);
   const [uploading,setUploading]=useState(false), [imageKey,setImageKey]=useState(0);
   const [items,setItems]=useState<Product[]>([]), [total,setTotal]=useState(0), [page,setPage]=useState(0), [q,setQ]=useState('');
@@ -22,11 +23,12 @@ export default function ProductsAdmin() {
     return()=>{clearTimeout(t);c.abort();};},[q,page,retry]);
   useEffect(()=>{const c=new AbortController();apiRequest<{id:string;name:string}[]>('/products/brands/list',{signal:c.signal}).then(data=>{if(!c.signal.aborted){setBrands(data);setBrandError('');}}).catch(()=>{if(!c.signal.aborted)setBrandError('Không tải được thương hiệu. Bạn vẫn có thể nhập thương hiệu mới.');});return()=>c.abort();},[retry]);
   function changeCategory(id:string){if(!draft||id===draft.category.id)return;if(Object.keys(draft.specs).length&&!window.confirm('Đổi loại linh kiện sẽ xóa thông số đang nhập. Tiếp tục?'))return;const pair=categories.find(c=>c[0]===id)!;setDraft({...draft,category:{id:pair[0],name:pair[1]},specs:{}});setSpecsValid(true);}
-  function open(p?:Product){createRequest.current=crypto.randomUUID();setImageKey(x=>x+1);setDraft(p?{...p}:structuredClone(blank));setEditing(!!p);setSpecsValid(true);setCustomBrand(!!p&&!brands.some(b=>b.id===p.brand.id));setError('');}
+  function open(p?:Product){createRequest.current=crypto.randomUUID();initialPrice.current=p?.price;setImageKey(x=>x+1);setDraft(p?{...p}:structuredClone(blank));setEditing(!!p);setSpecsValid(true);setCustomBrand(!!p&&!brands.some(b=>b.id===p.brand.id));setError('');}
   async function save(e:FormEvent){e.preventDefault(); if(!draft||busy||uploading||!specsValid)return;setBusy(true);setError('');
     try{const parsed=draft.specs;
       const {sku,name,category,brand,price,stock,min_stock_alert,images,description}=draft;
-      await apiRequest('/admin/products'+(editing?'/'+encodeURIComponent(sku):''),{method:editing?'PUT':'POST',body:JSON.stringify({sku,name,category,brand,price,...(editing?{}:{stock,request_id:createRequest.current}),min_stock_alert,images,description,specs:parsed})});setDraft(null);setNotice('Đã lưu linh kiện.');setRetry(x=>x+1);
+      const updatedPrice = price === initialPrice.current ? undefined : price;
+      await apiRequest('/admin/products'+(editing?'/'+encodeURIComponent(sku):''),{method:editing?'PUT':'POST',body:JSON.stringify({sku,name,category,brand,price:updatedPrice,...(editing?{}:{stock,request_id:createRequest.current}),min_stock_alert,images,description,specs:parsed})});setDraft(null);setNotice('Đã lưu linh kiện.');setRetry(x=>x+1);
     }catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   async function remove(p:Product){if(!window.confirm('Xóa '+p.name+'? SKU có đơn hoặc lịch sử kho sẽ không được xóa.'))return;setBusy(true);setError('');try{await apiRequest('/admin/products/'+encodeURIComponent(p.sku),{method:'DELETE'});setNotice('Đã xóa linh kiện.');setPage(0);setRetry(x=>x+1);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <div className="space-y-5"><div className="flex flex-wrap justify-between gap-3"><h1 className="text-3xl font-bold">Quản lý linh kiện</h1><button disabled={busy||uploading} onClick={()=>open()} className="rounded-lg bg-sky-600 px-4 py-2">Thêm linh kiện</button></div>

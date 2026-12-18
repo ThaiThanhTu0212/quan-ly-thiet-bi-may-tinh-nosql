@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import styles from './AmbientPointer.module.css';
 
+const IDLE_DELAY_MS = 500;
+
 export default function AmbientPointer() {
   const layerRef = useRef<HTMLDivElement>(null);
 
@@ -13,13 +15,17 @@ export default function AmbientPointer() {
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
     const root = document.documentElement;
     let frame: number | null = null;
-    let x = 0;
-    let y = 0;
+    let idleTimer: number | null = null;
+    let x = Number.NaN;
+    let y = Number.NaN;
 
     function move(event: PointerEvent) {
       if (event.pointerType !== 'mouse' || !motion.matches) return;
+      if (event.clientX === x && event.clientY === y) return;
       x = event.clientX;
       y = event.clientY;
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(hide, IDLE_DELAY_MS);
       if (frame !== null) return;
 
       frame = window.requestAnimationFrame(() => {
@@ -36,7 +42,9 @@ export default function AmbientPointer() {
 
     function hide() {
       if (frame !== null) window.cancelAnimationFrame(frame);
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
       frame = null;
+      idleTimer = null;
       delete layer.dataset.visible;
       delete layer.dataset.trailing;
     }

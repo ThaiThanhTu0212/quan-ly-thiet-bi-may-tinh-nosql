@@ -160,6 +160,62 @@ npm.cmd run build
 
 Phép kiểm tra trực tiếp trong đợt review TV2 phát hiện schema mặc định vẫn nhận CPU có `specs.cores` dạng số lẻ, dù API chặn. Bộ test validator thử schema ứng viên trên collection riêng. Mục này cần được xử lý và kiểm thử lại trên quy trình khởi tạo thật trước khi xác nhận nghiệm thu validator trên dữ liệu chung.
 
+## QA-03. Demo tích hợp Build PC và báo cáo bán hàng
+
+### Chuẩn bị trước khi bấm giờ
+
+1. Checkout `feat/demo-smoke`, có UI-01 và DB-02. Dùng một MongoDB replica set cục bộ hoặc cụm Atlas dành cho demo. Cấu hình `MONGODB_URI` riêng cho môi trường đó và `NEXT_PUBLIC_API_URL` trỏ đến API `/api/v1` của backend đang chạy. Đặt thông tin kết nối và mật khẩu trong môi trường cục bộ.
+2. Từ thư mục `backend`, với môi trường Python của dự án đã cài dependencies, tạo một database mới và giữ giá trị `DB_NAME` cho tiến trình backend. Script gọi seed hiện có để nạp schema, index, danh mục và dữ liệu mẫu. Script bổ sung hai tài khoản khách, địa chỉ mặc định cho khách A và hai đơn demo trong ngày.
+
+   ```powershell
+   $env:DB_NAME = 'qa03_' + [guid]::NewGuid().ToString('N')
+   python database/seed_demo_smoke.py --db $env:DB_NAME
+   python -m uvicorn app.main:app --port 8000
+   ```
+
+   Script dùng `SEED_ADMIN_PASSWORD`, `DEMO_CUSTOMER_A_PASSWORD` và `DEMO_CUSTOMER_B_PASSWORD` nếu đã đặt. Với biến còn thiếu, script hỏi mật khẩu trong terminal. Ghi lại ngày báo cáo theo giờ Việt Nam mà script in ra. Để chạy lại từ đầu sau khi đã đổi giá hoặc tạo đơn, tạo database mới bằng bước này.
+
+3. Từ thư mục `frontend`, chạy `npm ci` nếu chưa có dependencies, rồi chạy `npm run build` và `npm run start`. Chuẩn bị ba phiên trình duyệt tách biệt đã đăng nhập `qa03_a`, `qa03_b` và `admin`. Thực hiện demo trong ngày ghi ở bước seed để đơn vừa tạo nằm trong kỳ.
+
+### Thao tác và đối chiếu
+
+Lịch trình trình bày dự kiến **5 phút**. Dùng cùng ngày bắt đầu và ngày kết thúc là ngày báo cáo do seed in ra.
+
+| Mốc | Thao tác | Kết quả kỳ vọng |
+| --- | --- | --- |
+| 0:00–0:50 | Khách A mở `/build-pc`, chọn CPU `SP01` và RAM `SP08`, đặt tên `QA-03 PC demo`, bấm **Lưu và chia sẻ**. | Cấu hình có 2 linh kiện, tổng 5.400.000 đ. |
+| 0:50–1:35 | A vào **Tài khoản → Cấu hình của tôi → Mở trong Build PC**. Trong phiên B, mở **Cấu hình của tôi**. | A mở lại đúng CPU và RAM. Danh sách B trống. |
+| 1:35–2:30 | A thêm toàn bộ cấu hình vào giỏ, bấm **Tiến hành thanh toán**, dùng địa chỉ demo đã điền và đặt COD. Ghi mã đơn trong **Lịch sử đơn hàng**. | Đơn chờ xác nhận. Snapshot `SP01` 4.300.000 đ và `SP08` 1.100.000 đ, mỗi mã một chiếc. |
+| 2:30–3:10 | Admin mở `/admin/orders`, tìm đúng mã vừa ghi, bấm **Đang giao**, rồi **Đã giao**, xác nhận mỗi lần. | Đơn COD chuyển sang **Đã giao** và **Đã thanh toán**. |
+| 3:10–4:05 | Admin mở `/admin/products`, tìm `SP01`, sửa giá thành **4.800.000 đ** và lưu. A tải lại danh sách cấu hình và mở lại bản lưu. | Thẻ và đơn giữ 5.400.000 đ. Build PC hiển thị 5.900.000 đ theo giá hiện hành. |
+| 4:05–5:00 | Admin mở `/admin`, áp dụng ngày báo cáo, đối chiếu tổng, danh mục và top bán chạy. Sau đó đặt cả hai ngày sang ngày báo cáo cộng 7 ngày. | Kỳ demo có 14.100.000 đ. Kỳ trống có 0 đ và thông báo rỗng cho danh mục lẫn top bán chạy. |
+
+### Bảng mẫu từ lần chạy ngày 18/12/2026
+
+| Mã đơn | Ngày tạo tại Việt Nam | Trạng thái sau demo | Giá snapshot và số lượng | Doanh thu kỳ vọng trong ngày 18/12 |
+| --- | --- | --- | --- | ---: |
+| `QA03-IN` | 18/12/2026 | Đã giao | `SP03` × 1, 4.200.000 đ; `SP05` × 1, 4.500.000 đ | 8.700.000 đ |
+| `DH002` | 02/09/2025 | Đã giao | `SP03` × 1, 4.200.000 đ; `SP05` × 1, 4.500.000 đ | 0 đ |
+| `QA03-CANCELLED` | 18/12/2026 | Đã hủy | `SP17` × 1, 1.300.000 đ | 0 đ |
+| `DH_2BC663F7C47243588C3F512EEA797CA3` | 18/12/2026 | Đã giao | `SP01` × 1, 4.300.000 đ; `SP08` × 1, 1.100.000 đ | 5.400.000 đ |
+| | | | **Tổng doanh thu trong kỳ** | **14.100.000 đ** |
+
+Mã đơn đặt qua UI được sinh mới trong mỗi lần chạy. Trước khi giao đơn đó, tổng trong kỳ là 8.700.000 đ. Sau khi giao và sau khi sửa giá danh mục, tổng là 14.100.000 đ, gồm CPU 8.500.000 đ, Mainboard 4.500.000 đ và RAM 1.100.000 đ. Top bán chạy có `SP01`, `SP03`, `SP05`, `SP08`, mỗi mã bán một chiếc, doanh thu từng mã trùng với giá snapshot tương ứng trong bảng.
+
+### Kết quả thực tế
+
+| Hạng mục | Trạng thái | Kết quả |
+| --- | --- | --- |
+| Chuẩn bị và chạy lại | Đạt | Seed tạo đủ ba tài khoản demo và các đơn mẫu. Lượt chạy thứ hai dùng database mới. Script từ chối seed lại vào database đã có collection. |
+| Lưu, mở lại và cách ly tài khoản | Đạt | A mở đúng `SP01` và `SP08`; B có danh sách trống. Liên kết chia sẻ cũ mở được bằng tài khoản B. |
+| Đặt và giao đơn | Đạt | Checkout tạo một đơn COD 5.400.000 đ. Lịch sử hiện mã đơn. Sau khi admin giao đơn, trạng thái là Đã giao, thanh toán là Đã thanh toán và có hai biến động xuất kho. |
+| Snapshot sau khi sửa giá | Đạt | Giá `SP01` trong danh mục lên 4.800.000 đ. Thẻ và đơn giữ 5.400.000 đ. Build PC và liên kết chia sẻ cũ hiển thị 5.900.000 đ. |
+| Báo cáo theo kỳ | Đạt | Tổng, danh mục và top bán chạy khớp bảng. Kỳ 25/12/2026 hiển thị 0 đ và hai trạng thái rỗng. |
+| Banner xác nhận checkout | Chưa đạt | Bản production chuyển tới lịch sử với tham số `placed` và hiển thị đơn vừa tạo. Banner **Đặt hàng thành công** không hiện trong lượt chạy. Khi demo, xác nhận bằng mã đơn trong lịch sử. |
+| Build và kiểm thử hồi quy | Đạt | `npm run build`, `npm run test:comparison` và `npm run test:inventory` thành công sau tích hợp. Bộ kiểm thử backend chạy 126 ca thành công cùng replica set tạm. |
+
+Hai lượt Chromium tự động trên MongoDB 8.3.16 replica set cục bộ hoàn thành toàn bộ thao tác trong **3,59 giây** và **3,37 giây**, tính từ lúc mở Build PC sau khi seed và đăng nhập đến khi xác nhận kỳ trống. Kịch bản 5 phút ở trên dành thời gian cho người trình bày đọc và giải thích số liệu. Chưa đo một lượt trình bày thủ công có thuyết minh.
+
 ## Demo bảo vệ khoảng 8 phút
 
 Chuẩn bị hai phiên đăng nhập riêng cho admin và customer, một SKU thử nghiệm tồn 10, cùng [báo cáo benchmark](index-benchmark.html) để sẵn ở phần **Danh mục + khoảng giá + sort**. Dùng MongoDB replica set hoặc Atlas thử nghiệm cho luồng mua/hủy.

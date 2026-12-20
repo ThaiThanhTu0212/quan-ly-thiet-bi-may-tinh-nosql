@@ -15,6 +15,19 @@
   .slotArrival {
     animation: item-arrive .42s cubic-bezier(.2, .8, .25, 1) both, slot-light .75s ease-out;
   }
+
+  .comparisonArrival {
+    --comparison-offset: -1.25rem;
+    --comparison-angle: -9deg;
+    animation: comparison-arrive .5s cubic-bezier(.2, .8, .25, 1) both;
+  }
+
+  .comparisonArrival[data-side='right'] { --comparison-offset: 1.25rem; --comparison-angle: 9deg; }
+}
+
+@keyframes comparison-arrive {
+  from { opacity: .2; transform: perspective(34rem) translateX(var(--comparison-offset)) rotateY(var(--comparison-angle)); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes item-arrive {

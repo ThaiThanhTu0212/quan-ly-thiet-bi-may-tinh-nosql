@@ -82,6 +82,17 @@ export function catalogSearchParams(query: CatalogQuery): URLSearchParams {
   return params;
 }
 
+export function comparisonCategoryHref(params: Pick<URLSearchParams, 'get' | 'getAll'>, categoryId: string) {
+  const current = readCatalogQuery(params);
+  const query = {
+    ...current, category_id: categoryId, skip: 0,
+    facets: { brand: current.facets.brand, socket: [], ram_type: [], capacity_gb: [] },
+    bounds: { min_price: current.bounds.min_price, max_price: current.bounds.max_price, vram_min: '', capacity_min: '', wattage_min: '' },
+  };
+  const search = catalogSearchParams(query).toString();
+  return search ? '/products?' + search : '/products';
+}
+
 export async function getCatalogProducts(filters: string, signal: AbortSignal): Promise<CatalogListResponse> {
   const params = new URLSearchParams(filters);
   params.set('limit', String(PAGE_SIZE));

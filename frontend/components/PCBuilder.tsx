@@ -9,8 +9,10 @@ import { useSession } from '@/components/SessionProvider';
 import CompatibilityBanner from '@/components/CompatibilityBanner';
 import AnimatedBuildTotal from '@/components/AnimatedBuildTotal';
 import BuildProductPicker from '@/components/BuildProductPicker';
-import { buildStatusLabels, groupBuildOptions, visibleBuildOptions } from '@/lib/build-options';
+import BuildCasePreview from '@/components/BuildCasePreview';
+import { buildStatusLabels, groupBuildOptions, visibleBuildOptions, type BuildSlot } from '@/lib/build-options';
 import { buildSlots as slots } from '@/lib/build-slots';
+import caseStyles from './BuildCasePreview.module.css';
 import { buildSharePath } from '@/lib/build-share';
 import motion from './StoreMotion.module.css';
 
@@ -34,10 +36,14 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
   const [retry, setRetry] = useState(0);
   const locked = useRef(false);
   const appliedPick = useRef('');
+  const casePreview = useRef<HTMLDivElement>(null);
+  const flightId = useRef(0);
+  const [flight, setFlight] = useState<{ id: number; slot: BuildSlot; path: string } | null>(null);
   const [suggestions,setSuggestions] = useState<Record<string,BuildRecommendation[]> | null>(null);
   const [suggesting,setSuggesting] = useState(false);
   const [suggestionError,setSuggestionError] = useState('');
   const [showAll,setShowAll] = useState(false);
+  const catalogBySku = useMemo(() => new Map(products.map(product => [product.sku, product])), [products]);
   const groupedOptions = useMemo(() => groupBuildOptions(products, suggestions), [products, suggestions]);
   const visibleBySlot = useMemo(() => new Map(slots.map(([slot]) => [
     slot, visibleBuildOptions(groupedOptions.get(slot) ?? [], selection[slot], Boolean(suggestions?.[slot]), showAll),
@@ -116,7 +122,26 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
     return()=>controller.abort();
   },[selection,ready]);
 
-  function select(slot: string, sku: string) {
+  function sendLight(slot: BuildSlot, origin: HTMLElement) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      !window.CSS?.supports('offset-path', 'path("M 0 0 L 1 1")')) return;
+    const target = casePreview.current?.querySelector('[data-case-socket="' + slot + '"]')
+      ?? casePreview.current?.querySelector('[data-build-case]');
+    if (!target) return;
+
+    const start = origin.getBoundingClientRect();
+    const end = target.getBoundingClientRect();
+    const x = start.left + start.width / 2;
+    const y = start.top + start.height / 2;
+    const endX = end.left + end.width / 2;
+    const endY = end.top + end.height / 2;
+    const lift = Math.min(75, Math.max(24, Math.hypot(endX - x, endY - y) * .18));
+    const path = `path("M ${x} ${y} Q ${(x + endX) / 2} ${(y + endY) / 2 - lift} ${endX} ${endY}")`;
+    setFlight({ id: ++flightId.current, slot, path });
+  }
+
+  function select(slot: BuildSlot, sku: string, origin: HTMLElement) {
+    if (sku && sku !== selection[slot]) sendLight(slot, origin);
     setResult(null); setChecking(true); setSuggestions(null);
     setSelection(current => ({ ...current, [slot]: sku }));
     setShareUrl(''); setCopied(false); setActionError('');
@@ -155,9 +180,10 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
       {ready && (
         <>
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)]">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid min-w-0 gap-4 md:grid-cols-2">
+              <div ref={casePreview} className="md:col-span-2"><BuildCasePreview selection={selection} catalog={catalogBySku} /></div>
               {slots.map(([slot, , label]) => {
-                const product = products.find(item => item.sku === selection[slot]);
+                const product = catalogBySku.get(selection[slot]);
                 const recommendations = suggestions?.[slot];
                 const candidates = groupedOptions.get(slot) ?? [];
                 const visible = visibleBySlot.get(slot) ?? [];
@@ -166,9 +192,9 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
                 const slotBorder = slotStatus === 'incompatible' || slotStatus === 'out_of_stock'
                   ? 'border-rose-800' : slotStatus === 'warning' || slotStatus === 'unknown' ? 'border-amber-800' : 'border-sky-800';
                 return (
-                  <div key={slot} className="space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                  <div key={slot} id={'build-slot-' + slot} className="scroll-mt-24 space-y-3 rounded-xl border border-slate-800 bg-slate-900 p-4">
                     <label className="block space-y-2"><span className="font-semibold">{label}</span>
-                      <select disabled={suggesting} value={selection[slot] ?? ''} onChange={e => select(slot, e.target.value)}
+                      <select disabled={suggesting} value={selection[slot] ?? ''} onChange={e => select(slot, e.target.value, e.currentTarget)}
                         className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm">
                         <option value="">Chọn {label}</option>
                         {selection[slot] && !product && <option value={selection[slot]}>{selection[slot]} · Đã ngừng bán</option>}
@@ -194,6 +220,11 @@ export default function PCBuilder({ shareCode, pickSku = '' }: { shareCode: stri
               allOptions={Array.from(groupedOptions.values()).flat()} selection={selection} suggesting={suggesting}
               suggestionError={suggestionError} showAll={showAll} onShowAll={setShowAll} onSelect={select} />
           </div>
+          {flight && (
+            <span key={flight.id} className={caseStyles.flight} data-slot={flight.slot} aria-hidden="true"
+              style={{ offsetPath: flight.path }}
+              onAnimationEnd={() => setFlight(current => current?.id === flight.id ? null : current)} />
+          )}
           <CompatibilityBanner data={result} loading={checking} />
           <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
             <p className="text-xl font-bold">Tổng chi phí <AnimatedBuildTotal amount={total} /></p>

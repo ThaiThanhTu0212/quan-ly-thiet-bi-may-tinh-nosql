@@ -25,6 +25,14 @@ export interface Product {
   specs: Record<string, any>;
 }
 
+export interface ProductPriceChange {
+  id: string;
+  sku: string;
+  old_price: number;
+  new_price: number;
+  changed_at: string;
+}
+
 export interface ProductListResponse {
   total: number;
   items: Product[];
@@ -184,6 +192,10 @@ export async function getProductBySku(sku: string, signal?: AbortSignal): Promis
   return res.json();
 }
 
+export function getProductPriceHistory(sku: string, signal?: AbortSignal) {
+  return apiRequest<ProductPriceChange[]>('/products/' + encodeURIComponent(sku) + '/price-history', { signal });
+}
+
 export async function getBestSellers(signal?: AbortSignal): Promise<Product[]> {
   const res = await fetch(`${API_BASE_URL}/products/best-sellers`, { cache: 'no-store', signal });
   if (!res.ok) throw new Error('Không thể tải sản phẩm bán chạy');
@@ -253,6 +265,9 @@ export function getBuildRecommendations(selection: Selection, signal?: AbortSign
 }
 export function savePCBuild(build: { title: string; components: Record<string, string>; notes?: string }) {
   return apiRequest<SavedBuild>('/builder/share', { method: 'POST', body: JSON.stringify(build) });
+}
+export function getSavedBuilds(signal?: AbortSignal) {
+  return apiRequest<SavedBuild[]>('/builder/builds?limit=10', { signal });
 }
 export function getSharedBuild(code: string, signal?: AbortSignal) {
   return apiRequest<SavedBuild>('/builder/share/' + encodeURIComponent(code), { signal });

@@ -1,6 +1,7 @@
 import logging
 from typing import Annotated
 
+from bson.codec_options import CodecOptions
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -8,8 +9,9 @@ from fastapi.routing import APIRoute
 from pymongo.errors import ConnectionFailure
 
 from app.database.connection import get_database
-from app.models.product import ProductListResponse, ProductResponse
+from app.models.product import ProductListResponse, ProductPriceChange, ProductResponse
 from app.services.catalog import CatalogQuery, list_products, parse_catalog_query
+from database.price_history_schema import PRICE_HISTORY_SORT
 
 
 logger = logging.getLogger(__name__)
@@ -106,3 +108,13 @@ async def get_product_by_sku(sku: str):
     if not product:
         raise HTTPException(status_code=404, detail=f"Không tìm thấy linh kiện với SKU: {sku}")
     return product
+
+
+@router.get('/{sku}/price-history', response_model=list[ProductPriceChange])
+async def get_product_price_history(sku: str):
+    db = get_database()
+    if not await db.products.find_one({'sku': sku}, {'_id': 1}):
+        raise HTTPException(404, 'Không tìm thấy linh kiện.')
+    history = db.product_price_history.with_options(codec_options=CodecOptions(tz_aware=True))
+    rows = await history.find({'sku': sku}).sort(PRICE_HISTORY_SORT).limit(20).to_list(20)
+    return [{**row, 'id': str(row['_id'])} for row in rows]

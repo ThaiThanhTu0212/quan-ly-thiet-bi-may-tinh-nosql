@@ -1,16 +1,26 @@
 'use client';
 import Link from 'next/link';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { createContext, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { addToComparison, type CompareEntry } from '@/lib/comparison';
 import type { Product } from '@/lib/api';
-import { Scale, X } from 'lucide-react';
+import { Plus, Scale, X } from 'lucide-react';
 import ProductImage from '@/components/ProductImage';
+import { buildSlots } from '@/lib/build-slots';
+import { comparisonCategoryHref } from '@/lib/catalog-api';
 import motion from './StoreMotion.module.css';
 
 function ComparisonDock({ items, remove, clear }: { items: CompareEntry[]; remove: (sku: string) => void; clear: () => void }) {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const { category_id: categoryId, category_name: storedName } = items[0];
+  const categoryName = storedName || buildSlots.find(([, id]) => id === categoryId)?.[2] || 'linh kiện';
+  const inCatalog = pathname === '/products';
+  const params = inCatalog ? search : new URLSearchParams();
+  const filtered = inCatalog && search.get('category_id') === categoryId;
   return (
     <aside aria-label="Danh sách so sánh"
-      className={motion.noticeArrival + ' fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl flex-wrap items-center gap-2 rounded-2xl border border-sky-800 bg-slate-900 p-3 text-sm shadow-2xl sm:bottom-5 sm:gap-3'}>
+      className={motion.noticeArrival + ' fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-3xl flex-wrap items-center gap-2 rounded-2xl border border-sky-800 bg-slate-900 p-3 text-sm shadow-2xl sm:bottom-5 sm:gap-3'}>
       <ul className="flex gap-2" aria-label="Linh kiện đã chọn">
         {items.map(item => (
           <li key={item.sku} className={motion.itemArrival}>
@@ -24,13 +34,22 @@ function ComparisonDock({ items, remove, clear }: { items: CompareEntry[]; remov
           </li>
         ))}
       </ul>
-      <span className="text-slate-300" aria-live="polite">Đã chọn {items.length}/4</span>
-      <div className="ml-auto flex items-center gap-2">
+      <span className="text-slate-300" aria-live="polite">Đã chọn {items.length}/4 {categoryName}</span>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        {filtered ? (
+          <Link href={comparisonCategoryHref(params, '')} className="rounded-lg border border-slate-700 px-3 py-2 text-slate-300 hover:bg-slate-800">Bỏ lọc danh mục</Link>
+        ) : items.length < 4 && (
+          <Link href={comparisonCategoryHref(params, categoryId)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-800 px-3 py-2 font-semibold text-sky-300 hover:bg-sky-950">
+            <Plus size={15} aria-hidden="true" /> Thêm {categoryName} để so sánh
+          </Link>
+        )}
         <button type="button" onClick={clear} className="px-1 py-2 text-slate-300 hover:underline">Bỏ tất cả</button>
         {items.length >= 2
           ? <Link href={'/compare?skus=' + encodeURIComponent(items.map(item => item.sku).join(','))}
               className="rounded-lg bg-sky-600 px-3 py-2 font-semibold text-white">So sánh ngay</Link>
-          : <span className="rounded-lg bg-slate-800 px-3 py-2 text-slate-400">Cần 2 linh kiện</span>}
+          : <button type="button" disabled title="Cần ít nhất 2 linh kiện cùng loại"
+              className="rounded-lg bg-slate-800 px-3 py-2 text-slate-400 disabled:opacity-75">So sánh ngay</button>}
       </div>
     </aside>
   );
@@ -50,6 +69,7 @@ export function ComparisonProvider({children}:{children:ReactNode}) {
           if (typeof entry?.sku !== 'string' || !entry.sku || entry.sku.length > 64 || typeof entry.category_id !== 'string') throw new Error();
           const result = addToComparison(clean, {
             sku: entry.sku, category_id: entry.category_id,
+            category_name: typeof entry.category_name === 'string' ? entry.category_name : undefined,
             name: typeof entry.name === 'string' ? entry.name : undefined,
             image: typeof entry.image === 'string' ? entry.image : undefined,
           });
@@ -65,7 +85,8 @@ export function ComparisonProvider({children}:{children:ReactNode}) {
   useEffect(()=>{if(!message)return;const timer=setTimeout(()=>setMessage(''),5000);return()=>clearTimeout(timer);},[message]);
   function toggle(product: Product) {
     const result = addToComparison(current.current, {
-      sku: product.sku, category_id: product.category.id, name: product.name, image: product.images?.[0],
+      sku: product.sku, category_id: product.category.id, category_name: product.category.name,
+      name: product.name, image: product.images?.[0],
     });
     if (result.error) {
       setMessage(result.error);
@@ -78,7 +99,7 @@ export function ComparisonProvider({children}:{children:ReactNode}) {
   const clear = () => update([]);
   return <Context.Provider value={{items, ready, toggle, remove, clear}}>{children}
     {message && <p role="status" className="fixed bottom-32 left-3 z-50 max-w-[calc(100%-1.5rem)] rounded-xl border border-sky-800 bg-slate-900 p-4 text-sm text-sky-200 shadow-xl sm:max-w-sm">{message}</p>}
-    {ready && items.length > 0 && <ComparisonDock items={items} remove={remove} clear={clear} />}
+    {ready && items.length > 0 && <Suspense fallback={null}><ComparisonDock items={items} remove={remove} clear={clear} /></Suspense>}
   </Context.Provider>;
 }
 export function useComparison(){const context=useContext(Context);if(!context)throw new Error('So sánh chưa được khởi tạo.');return context;}

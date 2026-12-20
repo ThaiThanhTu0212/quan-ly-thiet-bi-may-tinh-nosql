@@ -27,7 +27,7 @@ export default function BuildProductPicker({ options, allOptions, selection, sug
   suggestionError: string;
   showAll: boolean;
   onShowAll: (show: boolean) => void;
-  onSelect: (slot: BuildSlot, sku: string) => void;
+  onSelect: (slot: BuildSlot, sku: string, source: HTMLButtonElement) => void;
 }) {
   const [query, setQuery] = useState('');
   const [slot, setSlot] = useState('');
@@ -122,7 +122,7 @@ export default function BuildProductPicker({ options, allOptions, selection, sug
                 </div>
                 <button type="button" disabled={selected || suggesting || item.stock <= 0}
                   aria-label={selected ? item.name + ' đã chọn' : 'Chọn ' + item.name + ' vào cấu hình'}
-                  title={selected ? 'Đã chọn' : 'Chọn vào cấu hình'} onClick={() => onSelect(targetSlot, item.sku)}
+                  title={selected ? 'Đã chọn' : 'Chọn vào cấu hình'} onClick={event => onSelect(targetSlot, item.sku, event.currentTarget)}
                   className="rounded-lg border border-sky-800 p-2 text-sky-300 hover:bg-sky-950 disabled:opacity-45">
                   {selected ? <Check size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
                 </button>
